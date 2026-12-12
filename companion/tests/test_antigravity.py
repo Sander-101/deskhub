@@ -178,6 +178,14 @@ except subprocess.TimeoutExpired:
     pass
 check(time.monotonic() - t0 < 15, f"timed-out agy tree killed promptly ({time.monotonic() - t0:.1f}s)")
 
+# The poll turns off agy's self-update check: its detached updater opens a console window.
+from deskhub.antigravity_live import poll_env  # noqa: E402
+check(poll_env({"AGY_CLI_DISABLE_AUTO_UPDATE": "false", "PATH": "x"})
+      == {"AGY_CLI_DISABLE_AUTO_UPDATE": "true", "PATH": "x"}, "poll_env turns the update check off")
+seen = _run_killable([sys.executable, "-c",
+                      "import os; print(os.environ.get('AGY_CLI_DISABLE_AUTO_UPDATE'))"], timeout=30)
+check(seen.stdout.strip() == "true", f"the agy child gets the update switch: {seen.stdout!r}")
+
 # Parser edge cases.
 check(plain_env({"ANTIGRAVITY_HOME": "D:/g", "ANTIGRAVITY_CSRF_TOKEN": "x"}) == {"ANTIGRAVITY_HOME": "D:/g"},
       "plain_env keeps the data-folder override")

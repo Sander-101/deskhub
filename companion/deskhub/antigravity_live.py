@@ -73,6 +73,18 @@ def plain_env(env=None) -> dict:
     return out
 
 
+def poll_env(env=None) -> dict:
+    """plain_env() with `agy`'s self-update check turned off for this call.
+
+    About every 15 minutes `agy` starts a detached `agy --bg-updater`, which runs
+    `agy --version` in a console of its own. Where Windows Terminal is the default
+    terminal that console is a visible window, and CREATE_NO_WINDOW on our own child
+    doesn't reach it. `agy` still updates itself whenever the user runs it."""
+    out = plain_env(env)
+    out["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"  # "1" is not accepted
+    return out
+
+
 # A pool with no reset time (untouched, at 100%) is sent with reset 0 and trusted
 # only while the reading is this recent.
 NO_RESET_MAX_AGE = 15 * 60
@@ -264,7 +276,7 @@ def _run_killable(args: list[str], timeout: float) -> subprocess.CompletedProces
     win = sys.platform == "win32"
     proc = subprocess.Popen(
         args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
-        text=True, encoding="utf-8", errors="replace", env=plain_env(),
+        text=True, encoding="utf-8", errors="replace", env=poll_env(),
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if win else 0,
         start_new_session=not win)
     try:
