@@ -403,6 +403,11 @@ static void refresh_limits(void)
         lv_label_set_text(s_7d.big, "--");
         lv_label_set_text(s_7d.reset, agy_ok ? "No weekly quota reported" : "Quota needs agy CLI");
         lv_label_set_text(s_7d.sub, agy_ok ? "" : "Install & sign in under Settings");
+    } else if (c->needs_signin) {
+        show_bar(&s_7d, false);
+        lv_label_set_text(s_7d.big, "--");
+        lv_label_set_text(s_7d.reset, "Claude Code is signed out");
+        lv_label_set_text(s_7d.sub, "Run claude on your PC, then /login");
     } else {
         show_bar(&s_7d, false);
         lv_label_set_text(s_7d.big, "--");

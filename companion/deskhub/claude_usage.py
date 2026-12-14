@@ -134,6 +134,9 @@ class ClaudeUsage:
             live = self.live.get(active=recent)
             if live and live.get("updated", 0) >= limits.get("updated", 0):
                 limits = live
+            if not limits and self.live.signed_out:
+                # Nothing to show and nothing coming: the board says to sign in again.
+                limits = {"signin": True}
         return limits
 
     def snapshot(self) -> dict:

@@ -85,6 +85,7 @@ typedef struct {
     float pct_5h, pct_7d;
     time_t reset_5h, reset_7d;
     time_t limits_updated;          // when limits were last measured
+    bool needs_signin;              // no limits because Claude Code is signed out on the PC
     int pool_5h_count, pool_7d_count;
     hub_quota_pool_t pools_5h[HUB_CLAUDE_POOLS], pools_7d[HUB_CLAUDE_POOLS];
     // Local estimate of the current five-hour window, from transcripts.
