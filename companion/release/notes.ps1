@@ -24,3 +24,4 @@ $text = ($section -join "`n").Trim()
 if (-not $text) { Write-Host "CHANGELOG.md has no notes for $Version"; exit 1 }
 Set-Content -Encoding utf8 -Path $Out -Value $text
 Write-Host "Notes for $Version from CHANGELOG.md"
+exit 0   # a script that just ends leaves $LASTEXITCODE unset, and the Release workflow tests it
