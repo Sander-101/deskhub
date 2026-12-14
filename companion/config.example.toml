@@ -6,6 +6,12 @@ host = "deskhub.local"
 # Must match "Companion token" in the firmware's menuconfig.
 token = "change-me"
 
+# Only for an installed or portable release: where the Desk Hub repo's firmware
+# folder is, so Wi-Fi, city and units can be changed and the firmware built.
+# A checkout finds its own firmware folder.
+# [firmware]
+# path = "C:/Code/deskhub/firmware"
+
 [calendar]
 # How many days ahead to show.
 days = 7

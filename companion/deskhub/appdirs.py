@@ -13,6 +13,7 @@ import os
 import pathlib
 import shutil
 import sys
+import tomllib
 
 FROZEN = bool(getattr(sys, "frozen", False))
 SOURCE_ROOT = pathlib.Path(__file__).resolve().parents[1]   # companion/ in a checkout
@@ -31,6 +32,38 @@ def bundle_dir() -> pathlib.Path:
 def repo_file(rel: str) -> pathlib.Path:
     """A file from the repo outside companion/ (e.g. firmware/main/fonts), bundled in releases."""
     return bundle_dir() / rel if FROZEN else SOURCE_ROOT.parent / rel
+
+
+def as_firmware_dir(folder) -> pathlib.Path | None:
+    """The firmware folder that `folder` names: itself, or its firmware/ when it is the
+    repo. None when it is neither."""
+    try:
+        p = pathlib.Path(str(folder).strip().strip('"')).expanduser()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    for cand in (p, p / "firmware"):
+        try:
+            if (cand / "CMakeLists.txt").is_file() and (cand / "main").is_dir():
+                return cand
+        except OSError:
+            pass
+    return None
+
+
+def firmware_dir(config=None) -> pathlib.Path:
+    """The firmware source folder: `[firmware] path` in config.toml when it names one,
+    else the one next to companion/. A release has none of its own, so there it is
+    only found through the setting. The folder returned may not exist."""
+    if config is not None:
+        try:
+            cfg = tomllib.loads(pathlib.Path(config).read_text(encoding="utf-8"))
+            configured = (cfg.get("firmware") or {}).get("path")
+        except (OSError, ValueError, AttributeError):
+            configured = None
+        found = as_firmware_dir(configured) if configured else None
+        if found:
+            return found
+    return repo_file("firmware")
 
 
 def portable() -> bool:

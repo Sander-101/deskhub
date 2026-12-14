@@ -1103,7 +1103,7 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("topic", nargs="?", help="one part of setup to run on its own (see below)")
     ap.add_argument("--config", help="companion config.toml")
-    ap.add_argument("--firmware", help="firmware folder (default: ../firmware)")
+    ap.add_argument("--firmware", help="firmware folder (default: [firmware] path in config.toml, else ../firmware)")
     args = ap.parse_args()
     topic = None
     if args.topic:
@@ -1118,8 +1118,8 @@ def main():
                                           encoding="utf-8")
         print("Created config.toml from config.example.toml.")
     config_path = find_config(args.config)
-    firmware = pathlib.Path(args.firmware) if args.firmware else \
-        pathlib.Path(__file__).resolve().parents[2] / "firmware"
+    from .appdirs import firmware_dir
+    firmware = pathlib.Path(args.firmware) if args.firmware else firmware_dir(config_path)
     if topic:
         print("Press Enter to keep the value shown in brackets.")
         run_topic(topic, config_path, firmware, raw_word=args.topic)

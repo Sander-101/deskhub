@@ -95,7 +95,19 @@ function renderBoard() {
     h("p", { class: "lead" }, "These live in the board's firmware, so they reach it with a new build: save them, then Build and flash.")];
   if (!ui.board) { loadBoard(); return [...head, h("p", { class: "loading" }, "Reading the firmware settings…")]; }
   const b = ui.board;
-  if (!b.available) return [...head, h("p", { class: "error" }, "The firmware folder isn't next to the companion, so these can't be changed here.")];
+  if (!b.available) {
+    if (ui.fwFolder == null) ui.fwFolder = b.folder || "";
+    return [...head,
+      h("section", { class: "panel fw" },
+        h("h3", {}, "Firmware folder"),
+        h("p", { class: "hint" }, "This copy of Desk Hub came without the firmware's source, which these settings are built into. " +
+          "If you have the Desk Hub repo on this PC, point to it here. Building also needs ESP-IDF 5.5."),
+        b.folder ? h("p", { class: "error" }, `There's no firmware at ${b.folder}.`) : null,
+        h("div", { class: "form-row end" },
+          field("Repo or firmware folder", textInput(ui, "fwFolder", { placeholder: "C:\\Code\\deskhub",
+            onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); saveFirmwareFolder(); } } })),
+          h("button", { type: "button", class: "primary", onclick: saveFirmwareFolder }, "Use this folder")))];
+  }
   const places = ui.places ? h("div", { class: "choices" }, ui.places.map((p) =>
     h("button", { type: "button", "aria-pressed": String(ui.place?.label === p.label),
                   onclick: () => { ui.place = p; ui.places = null; ui.cityQuery = p.name; render(); } }, p.label))) : null;
@@ -122,6 +134,7 @@ function renderBoard() {
         "24-hour clock"),
       h("p", { class: "hint" }, "Idle screen timeout, PC sleep and night mode are on the Screen and night tab (no firmware build needed)."),
       h("div", { class: "panel-foot" },
+        h("p", { class: "hint" }, `Firmware at ${b.folder}`),
         h("button", { type: "button", class: "primary", onclick: saveBoard }, "Save firmware settings"))),
 
     h("section", { class: "panel fw" },
@@ -151,6 +164,11 @@ async function findCity() {
   ui.places = r.places;
   if (!r.places.length) toast("No match. Add the state or country after a comma.", true);
   render();
+}
+
+async function saveFirmwareFolder() {
+  const r = await act("firmware_folder", { folder: (ui.fwFolder || "").trim() });
+  if (r?.folder) { ui.fwFolder = null; ui.board = null; render(); }
 }
 
 async function saveBoard() {
