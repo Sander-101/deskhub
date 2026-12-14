@@ -70,6 +70,23 @@ with tempfile.TemporaryDirectory() as d:
     claude_live.LiveLimits(creds, renew=lambda: calls.append(1) or True).get(active=True)
     check(calls == [], "a valid sign-in isn't renewed")
 
+    # Signed out (Claude Code blanks the tokens when a sign-in runs out): the board is told.
+    from deskhub.claude_usage import ClaudeUsage
+    import deskhub.claude_usage as cu
+    cu.STATUS_FILE = pathlib.Path(d) / "none.json"
+    creds.write_text(json.dumps({"claudeAiOauth": {"accessToken": "", "refreshToken": "", "expiresAt": 0}}),
+                     encoding="utf-8")
+    sent.clear()
+    live = claude_live.LiveLimits(creds, renew=lambda: True)
+    usage = ClaudeUsage(root=pathlib.Path(d) / "projects", live=live)
+    got = usage.snapshot()["limits"]
+    check(got == {"signin": True} and sent == [], f"signed out: the board is told to sign in: {got}")
+    write("back", 3600)
+    live._next = 0
+    got = usage.snapshot()["limits"]
+    check("signin" not in got and got.get("five_hour", {}).get("pct") == 42.0,
+          f"signed in again: limits return without a restart: {got}")
+
 check(claude_live.renew_signin(None) is False, "no claude CLI: nothing to run")
 
 env = claude_live.plain_env({"PATH": "x", "CLAUDECODE": "1", "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH": "1",

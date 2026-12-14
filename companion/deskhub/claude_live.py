@@ -100,6 +100,8 @@ class LiveLimits:
         # Called to have Claude Code renew an expired sign-in; returns True if it ran.
         self._renew = renew if renew is not None else (lambda: renew_signin(find_claude()))
         self._next_renew = 0.0
+        # Claude Code is signed out, so only the user signing in again brings limits back.
+        self.signed_out = False
 
     def _try_renew(self) -> bool:
         now = time.time()
@@ -130,7 +132,9 @@ class LiveLimits:
             self._note("nofile", "no Claude Code sign-in found; run `claude` once to sign in")
             return None
         if not token:
-            self._note("notoken", "no access token in the Claude Code sign-in")
+            self.signed_out = True
+            self._note("notoken", "Claude Code is signed out, so there are no limits to show; "
+                       "run `claude` and type /login. Limits come back on their own after that")
             return None
         stale = self._bad_mtime == mtime or (expires and expires < time.time() + 30)
         if stale:
@@ -140,9 +144,11 @@ class LiveLimits:
             if renewed:
                 self._note("norenew", "`claude plugin list` ran but the sign-in is still expired; "
                            "paused until Claude Code renews it (use `claude` once)")
+                self.signed_out = True
                 return None
             self._note("expired", "sign-in expired; paused until Claude Code renews it (use `claude` once)")
             return None
+        self.signed_out = False
         return token
 
     def get(self, active: bool) -> dict:

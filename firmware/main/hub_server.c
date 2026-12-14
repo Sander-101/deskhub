@@ -194,6 +194,7 @@ static void on_claude(const cJSON *m)
     const cJSON *w7 = cJSON_GetObjectItemCaseSensitive(limits, "seven_day");
     c.limits_remaining = get_bool(limits, "remaining") || strcmp(c.provider, "antigravity") == 0;
     c.limits_updated = (time_t)get_num(limits, "updated", 0);
+    c.needs_signin = get_bool(limits, "signin");
     if (cJSON_IsObject(w5)) {
         c.has_5h = true;
         c.pct_5h = get_num(w5, "pct", 0);
