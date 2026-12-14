@@ -1043,7 +1043,8 @@ static void claude_limit(int i, bool has, float pct, time_t reset, const char *p
         lv_label_set_text(s_cl_val[i], "--");
         lv_obj_set_style_text_color(s_cl_val[i], lv_color_hex(COL_MUTED), 0);
         lv_bar_set_value(s_cl_bar[i], 0, LV_ANIM_OFF);
-        lv_label_set_text(s_cl_sub[i], !g_pc_online ? "PC offline" : g_claude.valid ? "No data yet" : "Waiting for PC");
+        lv_label_set_text(s_cl_sub[i], !g_pc_online ? "PC offline" : !g_claude.valid ? "Waiting for PC"
+                          : g_claude.needs_signin ? "Signed out" : "No data yet");
         return;
     }
     uint32_t color = g_claude.limits_remaining ? ui_remaining_color(pct) : ui_level_color(pct);
