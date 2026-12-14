@@ -10,6 +10,8 @@ Group bullets under Added, Changed, Fixed or Removed, written for people using t
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - Google Antigravity on the AI page and Home widget, next to Claude Code and Codex: tokens, models, 5-hour windows and 7-day history from the Antigravity app, IDE and CLI (counts only, never message contents), plus account-wide remaining quota and reset times for the Gemini and Claude/GPT pools from `agy /usage`. Needs new firmware.
