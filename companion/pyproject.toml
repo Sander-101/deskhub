@@ -1,6 +1,6 @@
 [project]
 name = "deskhub"
-version = "0.1.0"
+version = "0.2.0"
 description = "PC companion for the ESP32-S3 desk hub: stats, media, calendar and shortcuts."
 license = "MIT"
 requires-python = ">=3.11"
