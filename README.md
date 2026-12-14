@@ -788,7 +788,14 @@ docs/        screenshots
   - `DeskHub-<version>-setup.exe`: per-user installer (no admin) to `%LOCALAPPDATA%\Programs\DeskHub`, with Start menu entries and an optional start-with-Windows shortcut. Its `config.toml` lives in `%APPDATA%\DeskHub` and survives uninstalling. Building it needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`); without it the script makes only the zip.
   - Both have `deskhub.exe` (the companion, no console) and `deskhub-cli.exe` for the tools: `deskhub-cli setup`, `config`, `shortcuts`, `calendars`, `printers`, `games`, `flash`, `startup` (`install` also works). State under `~/.deskhub` and passwords in the Windows credential store are shared with a source checkout.
   - **Publishing**: bump `version` in `companion/pyproject.toml`, rename the Unreleased section of [CHANGELOG.md](CHANGELOG.md) to that version, commit, then push a matching tag (`git tag v0.2.0`, `git push origin v0.2.0`). The Release workflow runs the tests, builds both files on a Windows runner and attaches them to a new GitHub release, with that version's CHANGELOG.md section as the notes (or notes from the commits if it has none). A tag with a suffix such as `v0.2.0-beta.1` makes a prerelease.
-  - Building and flashing firmware needs this repo and ESP-IDF, so a release shows the board's firmware settings as unavailable. No firmware image is bundled, since it would carry your Wi-Fi password.
+  - Building and flashing firmware needs this repo and ESP-IDF, and no firmware image is bundled, since it would carry your Wi-Fi password. To change Wi-Fi, city and units from a release, tell it where the repo is: the settings page's **Wi-Fi, city and units** tab asks for the folder, or set it in `config.toml`:
+
+    ```toml
+    [firmware]
+    path = "C:/Code/deskhub/firmware"
+    ```
+
+    `deskhub-cli flash` and `deskhub-cli setup` use the same folder. A checkout finds its own `firmware/` and needs no setting.
 
 ### Hardware notes (4.3B)
 

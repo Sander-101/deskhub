@@ -154,8 +154,8 @@ try:
     fw = tmp0 / "firmware"
     fw.mkdir()
     (fw / "sdkconfig").write_text('CONFIG_HUB_WIFI_SSID="old"\nCONFIG_HUB_TOKEN="change-me"\n', encoding="utf-8")
-    real_fw = actions.FIRMWARE_DIR
-    actions.FIRMWARE_DIR = fw
+    real_fw = actions.firmware_dir
+    actions.firmware_dir = lambda config=None: fw
     try:
         out = actions.board_save(cfgp, {"ssid": "Home Net", "password": "secret123", "fahrenheit": True, "h24": False,
                                         "screen_off_min": 15,
@@ -177,7 +177,37 @@ try:
             except actions.ActionError:
                 pass
     finally:
-        actions.FIRMWARE_DIR = real_fw
+        actions.firmware_dir = real_fw
+
+    # A release has no firmware next to it: the folder comes from [firmware] path.
+    from deskhub import appdirs
+    real_repo = appdirs.repo_file
+    appdirs.repo_file = lambda rel: tmp0 / "nowhere" / rel
+    try:
+        b = actions.board_read(cfgp, {})
+        check(b == {"available": False, "folder": ""}, f"no firmware folder: {b}")
+        repo = tmp0 / "repo"
+        (repo / "firmware" / "main").mkdir(parents=True)
+        (repo / "firmware" / "CMakeLists.txt").write_text("", encoding="utf-8")
+        for bad in ({"folder": ""}, {"folder": str(tmp0 / "missing")}, {"folder": str(tmp0)}):
+            try:
+                actions.firmware_folder(cfgp, bad)
+                check(False, f"refused: {bad}")
+            except actions.ActionError:
+                pass
+        for given in (str(repo), str(repo / "firmware")):
+            out = actions.firmware_folder(cfgp, {"folder": given})
+            check(pathlib.Path(out["folder"]) == repo / "firmware", f"repo or firmware folder accepted: {given}")
+        saved = tomllib.loads(cfgp.read_text(encoding="utf-8"))["firmware"]["path"]
+        check(pathlib.Path(saved) == repo / "firmware", f"kept in config.toml: {saved}")
+        b = actions.board_read(cfgp, {})
+        check(b["available"] and pathlib.Path(b["folder"]) == repo / "firmware" and not b["built"],
+              f"settings read from that folder: {b}")
+        shutil.rmtree(repo)
+        b = actions.board_read(cfgp, {})
+        check(not b["available"] and b["folder"] == saved, f"a folder that went away is named: {b}")
+    finally:
+        appdirs.repo_file = real_repo
 finally:
     shutil.rmtree(tmp0, ignore_errors=True)
 

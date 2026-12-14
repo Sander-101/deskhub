@@ -12,10 +12,9 @@ import subprocess
 import sys
 import threading
 
-from ..appdirs import console_python, repo_file
+from ..appdirs import as_firmware_dir, console_python, firmware_dir
 from ..calendars_cli import load, write
 
-FIRMWARE_DIR = repo_file("firmware")
 _HEX = re.compile(r"#[0-9a-fA-F]{6}")
 _HOST = re.compile(r"[\w.\-:]+")
 
@@ -561,25 +560,44 @@ def game_remove(path, args):
 
 # ---- the board's firmware settings ------------------------------------------------
 
-def _sdkconfig() -> pathlib.Path:
-    return FIRMWARE_DIR / "sdkconfig"
+def _configured_folder(path) -> str:
+    """`[firmware] path` as config.toml has it, found or not."""
+    try:
+        return str((load(path).get("firmware") or {}).get("path") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def board_read(path, args):
     from ..setup_cli import read_kconfig
 
-    sdk = _sdkconfig()
-    if not FIRMWARE_DIR.is_dir():
-        return {"available": False}
+    fw = firmware_dir(path)
+    sdk = fw / "sdkconfig"
+    if not fw.is_dir():
+        return {"available": False, "folder": _configured_folder(path)}
     text = sdk.read_text(encoding="utf-8") if sdk.is_file() else ""
     get = lambda k: read_kconfig(text, k)  # noqa: E731
     is_f = get("HUB_FAHRENHEIT")
-    return {"available": True, "built": sdk.is_file(), "ssid": get("HUB_WIFI_SSID") or "",
+    return {"available": True, "folder": str(fw), "built": sdk.is_file(), "ssid": get("HUB_WIFI_SSID") or "",
             "has_password": bool(get("HUB_WIFI_PASSWORD")),
             "city": (get("HUB_CITY") or "") if sdk.is_file() else "New York",
             "fahrenheit": (is_f == "y") if is_f is not None else True,
             "h24": get("HUB_24H") == "y",
             "screen_off_min": int(get("HUB_SCREEN_OFF_MIN") or 0)}
+
+
+def firmware_folder(path, args):
+    """Keep where the firmware source is, for a release that has none next to it."""
+    import tomlkit
+
+    folder = _text(args, "folder", "the folder")
+    fw = as_firmware_dir(folder)
+    if not fw:
+        raise ActionError("that isn't the Desk Hub firmware: pick the repo folder, or the firmware folder inside it")
+    doc = load(path)
+    doc.setdefault("firmware", tomlkit.table())["path"] = str(fw)
+    write(path, doc)
+    return {"folder": str(fw)}
 
 
 def geocode(path, args):
@@ -600,9 +618,10 @@ def board_save(path, args):
     """Write the firmware settings to sdkconfig. They reach the board with the next flash."""
     from ..setup_cli import posix_tz, read_kconfig, set_kconfig
 
-    sdk = _sdkconfig()
-    if not FIRMWARE_DIR.is_dir():
-        raise ActionError("the firmware folder isn't next to the companion")
+    fw = firmware_dir(path)
+    sdk = fw / "sdkconfig"
+    if not fw.is_dir():
+        raise ActionError("the firmware folder wasn't found; set it on this tab first")
     text = sdk.read_text(encoding="utf-8") if sdk.is_file() else ""
     new = text
     ssid = str(args.get("ssid", "")).strip()
@@ -673,7 +692,7 @@ class FlashJob:
                 raise ActionError("a build is already running")
             self.lines, self.result = [], None
             cmd = [str(console_python()), "-m", "deskhub.flash_cli", "--config", str(config_path),
-                   "--firmware", str(FIRMWARE_DIR)]
+                   "--firmware", str(firmware_dir(config_path))]
             if port:
                 cmd += ["--port", port]
             if usb:
@@ -719,7 +738,8 @@ ACTIONS = {f.__name__: f for f in (
     calendar_add_link, calendar_apple_list,
     calendar_apple_add, calendar_edit, calendar_remove,
     printer_add, printer_remove, media_server_remove, open_terminal, windows, game_add, game_remove,
-    board_read, geocode, board_save, flash_start, flash_status)}
+    board_read, firmware_folder, geocode, board_save, flash_start, flash_status)}
 # Actions that change config.toml (the page reloads its copy after them).
 WRITES = {"calendar_add_link", "calendar_apple_add", "calendar_edit", "calendar_remove", "printer_add",
-          "printer_remove", "media_server_remove", "game_add", "game_remove", "board_save"}
+          "printer_remove", "media_server_remove", "game_add", "game_remove", "board_save",
+          "firmware_folder"}
