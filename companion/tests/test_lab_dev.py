@@ -1,0 +1,121 @@
+"""HA lamp ja pult, Lab ORBIITi andmetest, GitHubi Status vaade."""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import datetime as dt
+
+from deskhub.dev import Dev, ago
+from deskhub.lab import HomeAssistant, Lab
+
+
+def test_light_tile_has_controls():
+    ha = HomeAssistant({"homeassistant": {"url": "http://ha", "tiles": [{"entity": "light.l", "label": "Lamp"}]}})
+    t = ha._tile_for({"entity": "light.l", "label": "Lamp"}, {
+        "state": "on", "attributes": {"brightness": 128, "supported_color_modes": ["color_temp"],
+                                      "min_color_temp_kelvin": 2200, "max_color_temp_kelvin": 6500,
+                                      "color_temp_kelvin": 2700}})
+    assert t["detail"] == "light" and t["bri"] == 50 and t["value"] == "50 %"
+    assert (t["kmin"], t["kmax"], t["k"]) == (2200, 6500, 2700)
+
+
+def test_remote_tile_opens_remote():
+    ha = HomeAssistant({})
+    t = ha._tile_for({"entity": "media_player.tv", "remote": "remote.tv"}, {"state": "off", "attributes": {}})
+    assert t["detail"] == "tv"
+
+
+def test_remote_key_is_checked():
+    ha = HomeAssistant({})
+    ha.tiles = [{"entity": "media_player.tv", "remote": "remote.tv"}]
+    sent = []
+    ha.url = "http://ha"
+    import deskhub.lab as lab
+    real = lab.httpx.post
+    lab.httpx.post = lambda url, **kw: sent.append((url, kw["json"])) or type("R", (), {"raise_for_status": lambda s: None})()
+    try:
+        ha._headers = lambda: {}
+        ha.key(0, "DPAD_UP")
+        ha.key(0, "bad key; rm")
+    finally:
+        lab.httpx.post = real
+    assert sent == [("http://ha/api/services/remote/send_command", {"entity_id": "remote.tv", "command": "DPAD_UP"})]
+
+
+def test_lab_from_orbiit():
+    d = {"groups": [
+        {"items": [{"n": "Nodes", "state": "ok", "nodes": [
+            {"n": "Moon", "state": "ok", "stats": [{"l": "VM", "v": "0 / 0"}, {"l": "LXC", "v": "9 / 9"},
+                                                   {"l": "CPU", "v": "4%"}, {"l": "MEM", "v": "23%"}]}]}]},
+        {"items": [{"n": "Immich", "state": "ok"}, {"n": "Bazarr", "state": "warn"}, {"n": "Sonarr", "state": "auth"},
+                   {"n": "Proxmox Backup", "state": "ok", "stats": [{"l": "LAST", "v": "18 h"}, {"l": "ERRORS 24H", "v": "0"}]},
+                   {"n": "Scrutiny", "state": "ok", "stats": [{"l": "PASSED", "v": "6"}, {"l": "FAILED", "v": "0"}]}]}],
+        "storage": {"items": [{"name": "local", "node": "mars", "pct": 26.7}, {"name": "big", "node": "sun", "pct": 80}]}}
+    m = Lab({})._from_orbiit(d)
+    assert m["nodes"] == [{"n": "Moon", "state": "ok", "cpu": 4.0, "mem": 23.0, "guests": "LXC 9/9"}]
+    assert [s["n"] for s in m["services"]][:2] == ["Sonarr", "Bazarr"]   # vead ees
+    assert m["bad"] and m["summary"] == "1 broken"
+    assert m["facts"][0] == {"l": "Backups (PBS)", "v": "18 h ago", "state": "ok"}
+    assert m["facts"][1]["v"] == "6 healthy"
+    assert m["storage"][0]["n"] == "big · sun"
+
+
+class FakeResp:
+    def __init__(self, data):
+        self.data = data
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.data
+
+
+class FakeClient:
+    def post(self, url, json):
+        return FakeResp({"data": {"repository": {"pullRequests": {"nodes": [
+            {"number": 7, "title": "Uus asi", "isDraft": False, "updatedAt": "2026-12-17T18:00:00Z", "mergeable": "MERGEABLE",
+             "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "SUCCESS"}}}]}}]}}}})
+
+    def get(self, url, params=None):
+        if url.endswith("/runs"):
+            return FakeResp({"workflow_runs": [
+                {"status": "completed", "conclusion": "failure", "name": "Testid", "display_title": "Katki",
+                 "head_branch": "main", "created_at": "2026-12-17T17:30:00Z"},
+                {"status": "completed", "conclusion": "success", "name": "Testid", "display_title": "Eile",
+                 "head_branch": "main", "created_at": "2026-12-10T10:00:00Z"}]})
+        return FakeResp([{}, {}, {}])
+
+
+def test_dev_message():
+    now = dt.datetime(2026, 12, 17, 18, 30, tzinfo=dt.timezone.utc)
+    d = Dev({"dev": {"repos": ["me/labor"]}}, get_token=lambda: "x", clock=lambda: now)
+    m = d.collect(FakeClient())
+    assert m["prs"][0]["state"] == "warn" and m["prs"][0]["m"] == "labor · ready to merge"
+    assert m["ci"][0]["state"] == "bad" and m["ci"][0]["age"] == "1h"
+    assert m["stats"][1]["v"] == "0/1" and m["stats"][1]["state"] == "bad"
+    assert m["stats"][2]["v"] == "3"
+
+
+def test_ago():
+    now = dt.datetime(2026, 12, 17, 12, tzinfo=dt.timezone.utc)
+    assert ago("2026-12-17T11:58:00Z", now) == "2m"
+    assert ago("2026-12-15T12:00:00Z", now) == "2d"
+
+
+if __name__ == "__main__":
+    import sys
+    import traceback
+
+    bad = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print("ok  ", name)
+            except Exception:
+                bad += 1
+                print("FAIL", name)
+                traceback.print_exc()
+    print("\nOK" if not bad else f"\nPROBLEMS: {bad}")
+    sys.exit(1 if bad else 0)

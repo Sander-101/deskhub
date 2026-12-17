@@ -224,7 +224,67 @@ static void week_draw_cb(lv_event_t *e)
     }
 }
 
+static lv_obj_t *s_views[2], *s_seg[2];
+
+static void set_view(int v)
+{
+    for (int i = 0; i < 2; i++) {
+        if (i == v) lv_obj_remove_flag(s_views[i], LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_views[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_style_bg_opa(s_seg[i], i == v ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(s_seg[i], 0), lv_color_hex(i == v ? COL_BG : COL_MUTED), 0);
+    }
+}
+
+static void seg_cb(lv_event_t *e)
+{
+    set_view((int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void activity_create(lv_obj_t *page);
+
+// Status (open PRs, CI) and Activity (the contribution year) share the page,
+// switched like the Claude page's Usage | Work map.
 void github_page_create(lv_obj_t *page)
+{
+    const int sh = 40;
+    lv_obj_t *sw = lv_obj_create(page);
+    lv_obj_remove_style_all(sw);
+    lv_obj_set_size(sw, 2 * 128 + 8, sh);
+    lv_obj_set_pos(sw, 0, 0);
+    lv_obj_set_style_radius(sw, sh / 2, 0);
+    lv_obj_set_style_bg_color(sw, lv_color_hex(COL_CARD), 0);
+    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(sw, lv_color_hex(COL_BORDER), 0);
+    lv_obj_set_style_border_width(sw, 1, 0);
+    lv_obj_remove_flag(sw, LV_OBJ_FLAG_SCROLLABLE);
+    static const char *labels[2] = {"Status", "Activity"};
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *b = lv_button_create(sw);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_size(b, 128, sh - 8);
+        lv_obj_set_pos(b, 4 + i * 128, 3);
+        lv_obj_set_style_radius(b, (sh - 8) / 2, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(COL_ACCENT), 0);
+        lv_obj_set_ext_click_area(b, 6);
+        lv_obj_center(ui_label(b, g_font_16, COL_MUTED, labels[i]));
+        lv_obj_add_event_cb(b, seg_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        s_seg[i] = b;
+    }
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *v = lv_obj_create(page);
+        lv_obj_remove_style_all(v);
+        lv_obj_set_size(v, CONTENT_W, SUBVIEW_H);
+        lv_obj_set_pos(v, 0, SUBVIEW_Y);
+        lv_obj_remove_flag(v, LV_OBJ_FLAG_SCROLLABLE);
+        s_views[i] = v;
+    }
+    dev_status_create(s_views[0]);
+    activity_create(s_views[1]);
+    set_view(0);
+}
+
+static void activity_create(lv_obj_t *page)
 {
     // The year.
     s_top = card(page);
@@ -307,7 +367,7 @@ static void layout_page(void)
     }
 
     // Three cards under it, filling the rest of the page.
-    int y = top_h + PG_GAP, h = CONTENT_H - y;
+    int y = top_h + PG_GAP, h = SUBVIEW_H - y;
     int cw = (CONTENT_W - 2 * PG_GAP) / 3;
     lv_obj_t *cards[3] = {s_st_card, s_wk_card, s_rp_card};
     for (int i = 0; i < 3; i++) {

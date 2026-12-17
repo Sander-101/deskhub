@@ -986,6 +986,16 @@ void ui_set_panel(const char *name, const hub_panel_tile_t *tiles, int n)
     panel_set(name, tiles, n);
 }
 
+void ui_set_dev(const hub_dev_t *d)
+{
+    dev_refresh(d);
+}
+
+void ui_set_lab(const hub_lab_t *d)
+{
+    lab_refresh(d);
+}
+
 void ui_set_mirror_frame(uint16_t w, uint16_t h, const uint8_t *rgb565)
 {
     mirror_set_frame(w, h, rgb565);

@@ -66,6 +66,34 @@ grid = [
 # the Windows credential store; add it with `uv run deskhub-setup github`.
 # [github]
 # colors = "green"   # or "accent" for shades of the board's amber
+#
+# The GitHub page opens on Status: open pull requests, CI runs and today's commits
+# for these repositories ("@branch" counts that branch's commits). Without a saved
+# token it uses the one `gh auth login` stored.
+# [dev]
+# repos = ["you/project", "you/fork@my-branch"]
+
+# Home Assistant page (token: `uv run deskhub-secrets set homeassistant`). A light
+# opens brightness and white-tone sliders; a tile with `remote` opens a TV remote
+# that sends Android TV keys (DPAD_UP, VOLUME_UP, HOME...) to that remote entity.
+# [homeassistant]
+# url = "http://homeassistant.local:8123"
+# [[homeassistant.tiles]]
+# entity = "light.desk"
+# label = "Desk lamp"
+# [[homeassistant.tiles]]
+# entity = "media_player.tv"
+# label = "TV"
+# remote = "remote.tv"
+#
+# Lab page: Proxmox nodes, services, backups and storage from ORBIIT, plus Pi-hole.
+# [lab]
+# orbiit = "https://orbiit.home"
+# pihole = "http://192.168.1.10"
+#
+# Mirror page: frames from an LED panel's web address.
+# [mirror]
+# url = "http://192.168.1.105:8090/kaader"
 
 # Plex and Jellyfin: the Media page shows what plays on the server (the TV, a
 # phone...) whenever nothing plays on this PC. Add servers with

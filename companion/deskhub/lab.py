@@ -102,8 +102,23 @@ class HomeAssistant:
         on = state not in OFF_STATES
         value = {"on": "On", "off": "Off", "playing": "Playing", "paused": "Paused", "idle": "On"}.get(
             state, state.replace("_", " ").title())
-        return _tile(label, value, icon or DEFAULT_ICONS.get(domain, "settings"), on=on, color=ACCENT,
+        tile = _tile(label, value, icon or DEFAULT_ICONS.get(domain, "settings"), on=on, color=ACCENT,
                      tap=domain in TOGGLE_DOMAINS)
+        if domain == "light":
+            # A tap opens the light's controls, like Home Assistant's own dialog.
+            tile["detail"] = "light"
+            bri = attrs.get("brightness")
+            if on and bri:
+                tile["value"] = f"{round(bri * 100 / 255)} %"
+                tile["bri"] = round(bri * 100 / 255)
+            if "color_temp" in (attrs.get("supported_color_modes") or []):
+                tile["kmin"] = int(attrs.get("min_color_temp_kelvin") or 2000)
+                tile["kmax"] = int(attrs.get("max_color_temp_kelvin") or 6500)
+                if attrs.get("color_temp_kelvin"):
+                    tile["k"] = int(attrs["color_temp_kelvin"])
+        if conf.get("remote"):
+            tile["detail"] = "tv"   # a tap opens the remote
+        return tile
 
     def poll(self) -> dict | None:
         """The panel message, or None when it didn't change."""
@@ -118,6 +133,30 @@ class HomeAssistant:
             return None
         self.msg = msg
         return msg
+
+    def set_light(self, i: int, values: dict):
+        """From the light dialog: brightness_pct or color_temp_kelvin."""
+        if not 0 <= i < len(self.tiles):
+            return
+        entity = self.tiles[i]["entity"]
+        data = {"entity_id": entity}
+        for k in ("brightness_pct", "color_temp_kelvin"):
+            if k in values:
+                data[k] = int(values[k])
+        log.info("home assistant: %s %s", entity, {k: v for k, v in data.items() if k != "entity_id"})
+        httpx.post(f"{self.url}/api/services/light/turn_on", headers=self._headers(), json=data,
+                   timeout=8).raise_for_status()
+
+    def key(self, i: int, key: str):
+        """From the TV remote: an Android TV key (DPAD_UP, VOLUME_UP, ...) to the tile's remote."""
+        if not 0 <= i < len(self.tiles) or not self.tiles[i].get("remote"):
+            return
+        if not key.replace("_", "").isalnum():
+            return
+        remote = self.tiles[i]["remote"]
+        log.info("home assistant: %s key %s", remote, key)
+        httpx.post(f"{self.url}/api/services/remote/send_command", headers=self._headers(),
+                   json={"entity_id": remote, "command": key}, timeout=8).raise_for_status()
 
     def tap(self, i: int):
         if not 0 <= i < len(self.tiles):
@@ -165,32 +204,66 @@ class Lab:
         r.raise_for_status()
         return r.json()
 
-    def _orbiit_tiles(self) -> list[dict]:
+    @staticmethod
+    def _stat(item: dict, label: str) -> str:
+        for st in item.get("stats") or []:
+            if str(st.get("l", "")).upper() == label:
+                return str(st.get("v", ""))
+        return ""
+
+    @staticmethod
+    def _pct(v) -> float:
         try:
-            d = self._orbiit_data()
-        except Exception as e:
-            log.info("lab: ORBIIT: %s", e)
-            return [_tile("ORBIIT", "Unreachable", "error", on=True, color=BAD)]
-        problems, ok = [], 0
+            return float(str(v).rstrip("%").strip())
+        except ValueError:
+            return 0.0
+
+    def _from_orbiit(self, d: dict) -> dict:
+        nodes, services, items = [], [], {}
         for g in d.get("groups") or []:
             for it in g.get("items") or []:
-                things = [it] + list(it.get("nodes") or [])
-                for t in things:
-                    st = t.get("state")
-                    if st in STATE_LABELS:
-                        problems.append((t.get("n", "?"), st))
-                    elif t is it:
-                        ok += 1
-        for h in (d.get("storage") or {}).get("items") or []:
-            if h.get("state") == "down":
-                problems.append((f"{h.get('name')} ({h.get('node')})", "down"))
-        bad = [p for p in problems if p[1] != "warn"]
-        tiles = [_tile("Services", f"{ok} OK" if not bad else f"{len(bad)} broken", "check_circle" if not bad else "error",
-                       on=True, color=GOOD if not bad else BAD)]
-        for name, st in problems[:7]:
-            tiles.append(_tile(name, STATE_LABELS[st], "warning" if st == "warn" else "error", on=True,
-                               color=WARN if st == "warn" else BAD))
-        return tiles
+                items[it.get("n", "")] = it
+                if it.get("nodes"):
+                    for n in it["nodes"]:
+                        lxc, vm = self._stat(n, "LXC"), self._stat(n, "VM")
+                        guests = " · ".join(x for x in (f"LXC {lxc.replace(' ', '')}" if lxc else "",
+                                                        f"VM {vm.replace(' ', '')}" if vm and not vm.startswith("0 /") else "") if x)
+                        nodes.append({"n": latin(n.get("n", "?"), 15), "state": n.get("state") or "",
+                                      "cpu": self._pct(self._stat(n, "CPU")), "mem": self._pct(self._stat(n, "MEM")),
+                                      "guests": latin(guests, 23)})
+                    continue
+                services.append({"n": latin(it.get("n", "?"), 19), "state": it.get("state") or ""})
+        bad = [x for x in services + nodes if x["state"] in ("down", "auth", "conf", "rate")]
+        warn = [x for x in services if x["state"] == "warn"]
+        ok = sum(1 for x in services if x["state"] in ("ok", "idle"))
+        # Problems first, so a full list never hides them.
+        order = {"down": 0, "auth": 0, "conf": 0, "rate": 0, "warn": 1}
+        services.sort(key=lambda x: order.get(x["state"], 2))
+        if len(services) > 36:
+            services = services[:35] + [{"n": f"+{len(services) - 35} more", "state": "idle"}]
+        summary = f"{len(bad)} broken" if bad else f"{ok} OK" + (f" · {len(warn)} warn" if warn else "")
+
+        facts = []
+        pbs = items.get("Proxmox Backup")
+        if pbs:
+            errs = self._stat(pbs, "ERRORS 24H")
+            last = self._stat(pbs, "LAST")
+            good = pbs.get("state") == "ok" and errs in ("", "0")
+            facts.append({"l": "Backups (PBS)", "v": f"{last} ago" if good else f"{errs} errors" if errs not in ("", "0") else pbs.get("state", "?"),
+                          "state": "ok" if good else "down"})
+        b2 = items.get("B2 offsite backup")
+        if b2:
+            facts.append({"l": "Offsite (B2)", "v": f"{self._stat(b2, 'LAST')} ago", "state": b2.get("state") or "ok"})
+        scr = items.get("Scrutiny")
+        if scr:
+            failed = self._stat(scr, "FAILED")
+            facts.append({"l": "Disks", "v": f"{self._stat(scr, 'PASSED')} healthy" if failed in ("", "0") else f"{failed} failing",
+                          "state": "ok" if failed in ("", "0") else "down"})
+        storage = sorted((h for h in (d.get("storage") or {}).get("items") or [] if h.get("aktiivne", True)),
+                         key=lambda h: -float(h.get("pct") or 0))[:3]
+        return {"type": "lab", "nodes": nodes[:4], "services": services, "summary": summary, "bad": bool(bad),
+                "facts": facts, "storage": [{"n": latin(f"{h.get('name')} · {h.get('node')}", 27), "pct": float(h.get("pct") or 0)}
+                                            for h in storage]}
 
     def _pihole_get(self, path: str) -> dict:
         for _ in range(2):
@@ -211,25 +284,27 @@ class Lab:
             return r.json()
         raise RuntimeError("Pi-hole: session refused")
 
-    def _pihole_tiles(self) -> list[dict]:
+    def _pihole_fact(self) -> dict:
         try:
-            s = self._pihole_get("/api/stats/summary")
+            q = self._pihole_get("/api/stats/summary").get("queries") or {}
             blocking = self._pihole_get("/api/dns/blocking").get("blocking", "")
         except Exception as e:
             log.info("lab: Pi-hole: %s", e)
-            msg = "Wrong password" if "password" in str(e) else "Unreachable"
-            return [_tile("Pi-hole", msg, "shield", on=True, color=BAD)]
-        q = s.get("queries") or {}
-        on = blocking == "enabled"
-        return [
-            _tile("Pi-hole", "Blocking" if on else blocking.title() or "?", "shield", on=True, color=GOOD if on else BAD),
-            _tile("Blocked today", f"{q.get('percent_blocked', 0):.1f} %", "block", on=False, color=INFO),
-            _tile("DNS queries today", f"{q.get('total', 0):,}", "dns", on=False, color=INFO),
-        ]
+            return {"l": "DNS (Pi-hole)", "v": "wrong password" if "password" in str(e) else "unreachable", "state": "down"}
+        if blocking != "enabled":
+            return {"l": "DNS (Pi-hole)", "v": f"blocking {blocking or 'off'}", "state": "warn"}
+        return {"l": "DNS (Pi-hole)", "v": f"{q.get('percent_blocked', 0):.0f}% of {q.get('total', 0):,}", "state": "ok"}
 
     def poll(self) -> dict | None:
-        tiles = (self._orbiit_tiles() if self.orbiit else []) + (self._pihole_tiles() if self.pihole else [])
-        msg = {"type": "panel", "page": "lab", "tiles": tiles[:12]}
+        try:
+            msg = self._from_orbiit(self._orbiit_data()) if self.orbiit else {
+                "type": "lab", "nodes": [], "services": [], "summary": "", "bad": False, "facts": [], "storage": []}
+        except Exception as e:
+            log.info("lab: ORBIIT: %s", e)
+            msg = {"type": "lab", "nodes": [], "services": [{"n": "ORBIIT", "state": "down"}],
+                   "summary": "ORBIIT unreachable", "bad": True, "facts": [], "storage": []}
+        if self.pihole:
+            msg["facts"].append(self._pihole_fact())
         if msg == self.msg:
             return None
         self.msg = msg

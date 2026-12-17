@@ -163,6 +163,8 @@ class Companion:
         self.app_frames = None   # logos, read once on the first connect
         self.ha = HomeAssistant(cfg)
         self.lab = Lab(cfg)
+        from .dev import Dev
+        self.dev = Dev(cfg)
         self.mirror = Mirror(cfg)
         self.mirror_on = False   # the board's Mirror page is open
         self.tiles_loop_on = False
@@ -199,7 +201,8 @@ class Companion:
                                           or "github" in enabled_pages(cfg)):
             from .github import GitHub, get_token
 
-            token = get_token()  # from `deskhub-setup github`
+            from .dev import token as dev_token
+            token = get_token() or dev_token()  # `deskhub-setup github`, else the `gh` login
             if token:
                 self.github = GitHub(token, accent=str(gcfg.get("colors", "green")).lower() == "accent")
             else:
@@ -608,6 +611,17 @@ class Companion:
                     self.ha.wake.set()
             except Exception as e:
                 log.warning("home assistant tap failed: %s", e)
+        elif kind in ("ha_set", "ha_key"):
+            try:
+                i = int(msg.get("id", -1))
+                if kind == "ha_set":
+                    await asyncio.to_thread(self.ha.set_light, i, msg)
+                else:
+                    await asyncio.to_thread(self.ha.key, i, str(msg.get("key", "")))
+                if getattr(self.ha, "wake", None):
+                    self.ha.wake.set()
+            except Exception as e:
+                log.warning("home assistant %s failed: %s", kind, e)
         elif kind == "mirror":
             self.mirror_on = bool(msg.get("on"))
             self.mirror.forget()
@@ -655,7 +669,7 @@ class Companion:
             await self.send(home_message(self.cfg))
             await self.send(hub_view(self.tiles))
             await self.send(apps_message(self.apps))
-            for panel in (self.ha, self.lab):
+            for panel in (self.ha, self.lab, self.dev):
                 if panel.msg:
                     await self.send(panel.msg)
             if self.apps:
@@ -727,6 +741,8 @@ class Companion:
             asyncio.create_task(self.panel_loop(self.ha, 3, "home assistant"))
         if self.lab.enabled:
             asyncio.create_task(self.panel_loop(self.lab, 60, "lab"))
+        if self.dev.enabled:
+            asyncio.create_task(self.panel_loop(self.dev, 120, "dev"))
         if self.mirror.enabled:
             asyncio.create_task(self.mirror_loop())
         if self.net:

@@ -218,9 +218,87 @@ static void on_panel(const cJSON *m)
         t->color = get_color(it, "color", 0xffb224);
         t->on = get_bool(it, "on");
         t->tap = get_bool(it, "tap");
+        copy_str(t->detail, sizeof(t->detail), it, "detail");
+        t->bri = (uint8_t)get_num(it, "bri", 0);
+        t->k = (uint16_t)get_num(it, "k", 0);
+        t->kmin = (uint16_t)get_num(it, "kmin", 0);
+        t->kmax = (uint16_t)get_num(it, "kmax", 0);
     }
     display_lock();
     ui_set_panel(name, tiles, n);
+    display_unlock();
+}
+
+static void dev_rows(const cJSON *arr, hub_dev_row_t *rows, int *n)
+{
+    const cJSON *it;
+    cJSON_ArrayForEach(it, arr) {
+        if (*n >= HUB_DEV_ROWS) break;
+        hub_dev_row_t *r = &rows[(*n)++];
+        copy_str(r->title, sizeof(r->title), it, "t");
+        copy_str(r->meta, sizeof(r->meta), it, "m");
+        copy_str(r->age, sizeof(r->age), it, "age");
+        copy_str(r->state, sizeof(r->state), it, "state");
+    }
+}
+
+static void on_dev(const cJSON *m)
+{
+    static hub_dev_t d;
+    memset(&d, 0, sizeof(d));
+    const cJSON *it;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "stats")) {
+        if (d.stat_count >= HUB_DEV_STATS) break;
+        hub_dev_stat_t *s = &d.stats[d.stat_count++];
+        copy_str(s->label, sizeof(s->label), it, "l");
+        copy_str(s->value, sizeof(s->value), it, "v");
+        copy_str(s->sub, sizeof(s->sub), it, "sub");
+        copy_str(s->state, sizeof(s->state), it, "state");
+    }
+    dev_rows(cJSON_GetObjectItemCaseSensitive(m, "prs"), d.prs, &d.pr_count);
+    dev_rows(cJSON_GetObjectItemCaseSensitive(m, "ci"), d.ci, &d.ci_count);
+    display_lock();
+    ui_set_dev(&d);
+    display_unlock();
+}
+
+static void on_lab(const cJSON *m)
+{
+    static hub_lab_t d;
+    memset(&d, 0, sizeof(d));
+    const cJSON *it;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "nodes")) {
+        if (d.node_count >= HUB_LAB_NODES) break;
+        hub_lab_node_t *n = &d.nodes[d.node_count++];
+        copy_str(n->name, sizeof(n->name), it, "n");
+        copy_str(n->state, sizeof(n->state), it, "state");
+        copy_str(n->guests, sizeof(n->guests), it, "guests");
+        n->cpu = (float)get_num(it, "cpu", 0);
+        n->mem = (float)get_num(it, "mem", 0);
+    }
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "services")) {
+        if (d.service_count >= HUB_LAB_SERVICES) break;
+        hub_lab_service_t *s = &d.services[d.service_count++];
+        copy_str(s->name, sizeof(s->name), it, "n");
+        copy_str(s->state, sizeof(s->state), it, "state");
+    }
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "facts")) {
+        if (d.fact_count >= HUB_LAB_FACTS) break;
+        hub_lab_fact_t *f = &d.facts[d.fact_count++];
+        copy_str(f->label, sizeof(f->label), it, "l");
+        copy_str(f->value, sizeof(f->value), it, "v");
+        copy_str(f->state, sizeof(f->state), it, "state");
+    }
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "storage")) {
+        if (d.storage_count >= HUB_LAB_STORAGE) break;
+        hub_lab_storage_t *s = &d.storage[d.storage_count++];
+        copy_str(s->name, sizeof(s->name), it, "n");
+        s->pct = (float)get_num(it, "pct", 0);
+    }
+    copy_str(d.summary, sizeof(d.summary), m, "summary");
+    d.bad = get_bool(m, "bad");
+    display_lock();
+    ui_set_lab(&d);
     display_unlock();
 }
 
@@ -704,6 +782,8 @@ static void on_text(int fd, char *text)
         else if (strcmp(type, "map") == 0) on_map(m);
         else if (strcmp(type, "apps") == 0) on_apps(m);
         else if (strcmp(type, "panel") == 0) on_panel(m);
+        else if (strcmp(type, "lab") == 0) on_lab(m);
+        else if (strcmp(type, "dev") == 0) on_dev(m);
         else if (strcmp(type, "ping") == 0) { /* keeps the link marked online */ }
         else ESP_LOGD(TAG, "unknown type %s", type);
     }

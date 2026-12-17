@@ -63,7 +63,66 @@ typedef struct {
 #define HUB_MAX_TILES 16
 #define HUB_MAX_APPS 16   // Apps page tiles (same hub_tile_t)
 
-// Home Assistant and Lab page tiles.
+// Lab page (ORBIIT): Proxmox nodes, every service, a few facts, the fullest storage.
+#define HUB_LAB_NODES 4
+#define HUB_LAB_SERVICES 36
+#define HUB_LAB_FACTS 4
+#define HUB_LAB_STORAGE 3
+typedef struct {
+    char name[16];
+    char state[8];
+    float cpu, mem;          // %
+    char guests[24];         // "9 LXC · 1 VM"
+} hub_lab_node_t;
+typedef struct {
+    char name[20];
+    char state[8];
+} hub_lab_service_t;
+typedef struct {
+    char label[20];
+    char value[24];
+    char state[8];
+} hub_lab_fact_t;
+typedef struct {
+    char name[28];
+    float pct;
+} hub_lab_storage_t;
+typedef struct {
+    hub_lab_node_t nodes[HUB_LAB_NODES];
+    int node_count;
+    hub_lab_service_t services[HUB_LAB_SERVICES];
+    int service_count;
+    char summary[24];
+    bool bad;                // something is broken: the summary turns red
+    hub_lab_fact_t facts[HUB_LAB_FACTS];
+    int fact_count;
+    hub_lab_storage_t storage[HUB_LAB_STORAGE];
+    int storage_count;
+} hub_lab_t;
+
+// GitHub page, Status view: open PRs and CI.
+#define HUB_DEV_STATS 3
+#define HUB_DEV_ROWS 5
+typedef struct {
+    char label[20];
+    char value[12];
+    char sub[32];
+    char state[6];
+} hub_dev_stat_t;
+typedef struct {
+    char title[64];
+    char meta[48];
+    char age[8];
+    char state[6];       // ok, bad, warn, run
+} hub_dev_row_t;
+typedef struct {
+    hub_dev_stat_t stats[HUB_DEV_STATS];
+    int stat_count;
+    hub_dev_row_t prs[HUB_DEV_ROWS], ci[HUB_DEV_ROWS];
+    int pr_count, ci_count;
+} hub_dev_t;
+
+// Home Assistant page tiles.
 #define HUB_MAX_PANEL 12
 typedef struct {
     char label[24];
@@ -72,6 +131,9 @@ typedef struct {
     uint32_t color;
     bool on;     // lit in its colour
     bool tap;    // tapping sends it back to the PC
+    char detail[8];        // "light" or "tv": a tap opens controls instead
+    uint8_t bri;           // light: brightness 0-100 %
+    uint16_t k, kmin, kmax; // light: white tone now and its range, Kelvin (0 = none)
 } hub_panel_tile_t;
 typedef struct {
     uint32_t color;

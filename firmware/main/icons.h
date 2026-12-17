@@ -24,6 +24,19 @@
 #define ICON_NIGHTS_STAY        "\xEE\xA9\x86" /* ea46 */
 #define ICON_AIR                "\xEE\xBF\x98" /* efd8 */
 #define ICON_WATER_DROP         "\xEE\x9E\x98" /* e798 */
+#define ICON_ARROW_BACK         "\xEE\x97\x84" /* e5c4 */
+#define ICON_KEYBOARD_ARROW_UP  "\xEE\x8C\x96" /* e316 */
+#define ICON_KEYBOARD_ARROW_DOWN"\xEE\x8C\x93" /* e313 */
+#define ICON_KEYBOARD_ARROW_LEFT"\xEE\x8C\x94" /* e314 */
+#define ICON_KEYBOARD_ARROW_RIGHT"\xEE\x8C\x95" /* e315 */
+#define ICON_POWER_SETTINGS_NEW "\xEE\xA2\xAC" /* e8ac */
+#define ICON_VOLUME_OFF         "\xEE\x81\x8F" /* e04f */
+#define ICON_VOLUME_UP          "\xEE\x81\x90" /* e050 */
+#define ICON_VOLUME_DOWN        "\xEE\x81\x8D" /* e04d */
+#define ICON_CHECK_CIRCLE       "\xEE\xA1\xAC" /* e86c */
+#define ICON_SYNC               "\xEE\x98\xA7" /* e627 */
+#define ICON_SCHEDULE           "\xEE\xA2\xB5" /* e8b5 */
+#define ICON_RADIO_BUTTON_UNCHECKED"\xEE\xA0\xB6" /* e836 */
 #define ICON_HOUSE              "\xEE\xA9\x84" /* ea44 */
 #define ICON_DNS                "\xEE\xA1\xB5" /* e875 */
 #define ICON_TV                 "\xEE\x8C\xB3" /* e333 */
