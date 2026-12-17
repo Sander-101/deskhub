@@ -785,17 +785,28 @@ async def run_until_stopped(companion):
     """
     import signal
 
+    main_task = asyncio.current_task()
+
+    async def farewell():
+        # Send while the link is still open: cancelling first would close the
+        # websocket on the way out, and the message would go nowhere.
+        try:
+            if pc_sleep_mode(companion.cfg) != "none" and companion.ws is not None:
+                await asyncio.wait_for(companion.send({"type": "pc_power", "asleep": True}), 2)
+                log.info("stopping: told the board to go dark")
+            else:
+                log.info("stopping: the board isn't connected, nothing to tell it")
+        except Exception as e:
+            log.info("stopping: couldn't tell the board to go dark (%s)", e)
+        finally:
+            main_task.cancel()
+
     if sys.platform != "win32":
-        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, lambda: asyncio.ensure_future(farewell()))
     try:
         await companion.run()
     except asyncio.CancelledError:
-        if pc_sleep_mode(companion.cfg) != "none":
-            log.info("stopping: the board goes dark")
-            try:
-                await asyncio.wait_for(companion.send({"type": "pc_power", "asleep": True}), 2)
-            except Exception:
-                pass
+        pass
 
 
 if __name__ == "__main__":
