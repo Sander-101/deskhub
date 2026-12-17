@@ -7,13 +7,13 @@ from .steam import steam_installed
 log = logging.getLogger(__name__)
 
 ALL_PAGES = ["home", "stats", "ai", "calendar", "weather", "media", "printer", "shortcuts", "timer", "games",
-             "internet", "github"]
+             "internet", "github", "map"]
 PAGE_ALIASES = {"network": "internet", "net": "internet", "claude": "ai"}
 PAGE_LABELS = {
     "stats": "PC stats", "ai": "AI agent usage", "calendar": "Calendar", "weather": "Weather",
     "media": "Now playing", "printer": "3D printer", "shortcuts": "Shortcuts",
     "timer": "Timer", "games": "Games", "internet": "Internet (a view on the Stats page)",
-    "github": "GitHub contributions",
+    "github": "GitHub contributions", "map": "Claude Code work map",
 }
 
 
@@ -35,7 +35,7 @@ def enabled_pages(cfg: dict) -> list[str]:
     net_off = (cfg.get("internet") or {}).get("enabled") is False
     pages = cfg.get("pages")
     if not isinstance(pages, dict) or not isinstance(pages.get("enabled"), list):
-        want = {p for p in ALL_PAGES if p not in ("printer", "games", "github")}
+        want = {p for p in ALL_PAGES if p not in ("printer", "games", "github", "map")}
         if net_off:
             want.discard("internet")
         if cfg.get("printers"):

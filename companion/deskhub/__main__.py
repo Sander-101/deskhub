@@ -20,6 +20,7 @@ from . import audio_state
 from .antigravity_usage import AntigravityUsage, antigravity_installed
 from .calendar_feed import fetch_events
 from .claude_alerts import ClaudeAlerts
+from .claude_map import ClaudeMap
 from .claude_usage import ClaudeUsage
 from .codex_usage import CodexUsage, codex_home
 from .media import Media
@@ -166,6 +167,7 @@ class Companion:
         ccfg = cfg.get("claude", {})
         self.alerts = (ClaudeAlerts(idle_after=float(ccfg.get("idle_alert_seconds", 30)))
                        if ccfg.get("alerts", True) else None)
+        self.work_map = ClaudeMap()   # the Map page: what the latest Claude Code session is doing
         self.printer_msg = None
         custom = CustomGames(load_games(cfg))
         use_steam = bool(cfg.get("steam", {}).get("enabled", True))
@@ -333,6 +335,17 @@ class Companion:
                     await self.send(msg)
             except Exception as e:
                 log.warning("claude alerts failed: %s", e)
+            await asyncio.sleep(1)
+
+    async def map_loop(self):
+        while True:
+            try:
+                msg = await asyncio.to_thread(self.work_map.poll)
+                # Not connected: the session sends work_map.msg once it connects.
+                if msg and getattr(self, "ws", None):
+                    await self.send(msg)
+            except Exception as e:
+                log.warning("work map failed: %s", e)
             await asyncio.sleep(1)
 
     def events_message(self) -> dict:
@@ -588,6 +601,9 @@ class Companion:
                 await self.send(self.claude_msg)
             if self.alerts and self.alerts.msg:
                 await self.send(self.alerts.msg)
+            work_map = getattr(self, "work_map", None)
+            if work_map and work_map.msg:
+                await self.send(work_map.msg)
             if self.printer_msg:
                 await self.send(self.printer_msg)
             if self.net_msg:
@@ -629,6 +645,9 @@ class Companion:
             asyncio.create_task(self.tiles_loop())
         if self.alerts:
             asyncio.create_task(self.alerts_loop())
+        if getattr(self, "work_map", None) is None:
+            self.work_map = ClaudeMap()
+        asyncio.create_task(self.map_loop())
         if "printer" in enabled_pages(self.cfg):
             asyncio.create_task(self.printer_loop())
         if self.steam:

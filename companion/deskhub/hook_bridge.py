@@ -6,8 +6,8 @@ Claude Code runs this as a hook command with the hook's JSON on stdin:
 
 It records whether the session is working or waiting for you in
 ~/.deskhub/claude_sessions/<session_id>.json, for the companion to show on the
-board. Only the state, the project folder name and the notification text are
-stored, never prompts or tool input. It prints nothing and always exits 0, so it
+board. Only the state, the project folder name, the notification text and, for
+the work map, which tools ran (name and kind) are stored, never prompts or tool input. It prints nothing and always exits 0, so it
 can't get in Claude Code's way.
 """
 import json
@@ -28,6 +28,40 @@ ASKS = {
     "AskUserQuestion": "Claude has a question for you",
     "ExitPlanMode": "Claude has a plan ready for your review",
 }
+
+MAP_EVENTS = 12   # recent tool calls kept for the work map
+FILE_TOOLS = {"Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "NotebookRead", "Glob", "Grep", "LS"}
+SHELL_TOOLS = {"Bash", "BashOutput", "KillShell", "KillBash", "Monitor", "PowerShell"}
+NET_TOOLS = {"WebFetch", "WebSearch"}
+AGENT_TOOLS = {"Agent", "Task", "SendMessage", "TaskOutput", "TaskStop"}
+TASK_TOOLS = {"TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "EnterPlanMode", "ExitPlanMode"}
+
+
+def station(tool: str) -> str:
+    """Which work-map station a tool belongs to."""
+    low = tool.lower()
+    if tool in FILE_TOOLS:
+        return "files"
+    if tool in SHELL_TOOLS:
+        return "shell"
+    if tool in NET_TOOLS:
+        return "network"
+    if tool in AGENT_TOOLS:
+        return "agents"
+    if tool == "Skill":
+        return "skills"
+    if tool in TASK_TOOLS:
+        return "tasks"
+    if any(w in low for w in ("browser", "playwright", "chrome", "puppeteer")):
+        return "browser"
+    return "tools"
+
+
+def tool_label(tool: str) -> str:
+    """"mcp__github__get_issue" -> "get_issue"; built-in tools keep their name."""
+    if tool.startswith("mcp__"):
+        return tool.rsplit("__", 1)[-1][:40]
+    return tool[:40]
 
 
 def sessions_dir() -> pathlib.Path:
@@ -102,6 +136,23 @@ def record(event: str, data: dict):
     elif event not in ("UserPromptSubmit", "PostToolUse"):
         return
     cwd = str(data.get("cwd") or "")
+    # The work map: which station each step touched, kept from earlier runs of this hook.
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = {}
+    events = old.get("events") if isinstance(old.get("events"), list) else []
+    counts = old.get("counts") if isinstance(old.get("counts"), dict) else {}
+    step = None
+    if event == "UserPromptSubmit":
+        step = ("you", "Prompt")
+    elif event == "PostToolUse" and tool:
+        step = (station(tool), tool_label(tool))
+    elif event == "Stop":
+        step = ("model", "Reply")
+    if step:
+        events = (events + [{"st": step[0], "name": step[1], "t": round(time.time(), 1)}])[-MAP_EVENTS:]
+        counts[step[0]] = int(counts.get(step[0], 0)) + 1
     rec = {
         "state": state,
         "cwd": cwd,
@@ -110,6 +161,8 @@ def record(event: str, data: dict):
         "message": message,
         "updated": int(time.time()),
         "pids": ancestors(),
+        "events": events,
+        "counts": counts,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")

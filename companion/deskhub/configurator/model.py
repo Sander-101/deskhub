@@ -18,7 +18,7 @@ from ..shortcuts_cli import ACTIONS as ACTION_HELP, DEFAULT_ICON, ICONS
 PAGE_ICONS = {
     "home": "home", "stats": "insights", "ai": "auto_awesome", "calendar": "event", "weather": "wb_sunny",
     "media": "music_note", "printer": "view_in_ar", "shortcuts": "grid_view", "timer": "timer",
-    "games": "sports_esports", "internet": "public", "github": "commit",
+    "games": "sports_esports", "internet": "public", "github": "commit", "map": "hub",
 }
 WIDGET_ICONS = {
     "clock": "schedule", "ai": "auto_awesome", "events": "event", "weather": "wb_sunny",

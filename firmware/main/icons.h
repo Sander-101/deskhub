@@ -75,4 +75,13 @@ static const hub_icon_t HUB_ICONS[] = {
 #define ICON_SPORTS_ESPORTS    "\xEE\xA8\xA8" /* ea28 */
 #define ICON_PUBLIC            "\xEE\xA0\x8B" /* e80b */
 #define ICON_COMMIT            "\xEE\xAB\xB5" /* eaf5 */
+#define ICON_PERSON            "\xEE\x9F\xBD" /* e7fd */
+#define ICON_DESCRIPTION       "\xEE\xA1\xB3" /* e873 */
+#define ICON_TERMINAL          "\xEE\xAE\x8E" /* eb8e */
+#define ICON_WEB               "\xEE\x81\x91" /* e051 */
+#define ICON_ACCOUNT_TREE      "\xEE\xA5\xBA" /* e97a */
+#define ICON_BOLT              "\xEE\xA8\x8B" /* ea0b */
+#define ICON_CHECKLIST         "\xEE\x9A\xB1" /* e6b1 */
+#define ICON_EXTENSION         "\xEE\xA1\xBB" /* e87b */
+#define ICON_HUB               "\xEE\xA7\xB4" /* e9f4 */
 #define ICON_REFRESH          "\xEE\x97\x95" /* e5d5 */

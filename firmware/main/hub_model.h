@@ -225,3 +225,20 @@ typedef struct {
     time_t speed_at;
     char ip[48];
 } hub_net_t;
+
+// Claude Code work map: the latest session on the PC, one entry per station
+// (You, Model, Files, Shell, Network, Browser, Agents, Skills, Tasks, MCP).
+#define HUB_MAP_STATIONS 10
+#define HUB_MAP_LOG 8
+typedef struct {
+    bool valid;
+    bool active;                       // a session ran in the last 30 minutes
+    char project[40];                  // its folder name
+    char state[16];                    // "working" | "permission" | "input" | "idle"
+    time_t at[HUB_MAP_STATIONS];       // when each station was last used, 0 = not yet
+    int count[HUB_MAP_STATIONS];       // how often, this session
+    int log_count;                     // latest steps, newest first
+    uint8_t log_st[HUB_MAP_LOG];
+    char log_name[HUB_MAP_LOG][24];
+    time_t log_t[HUB_MAP_LOG];
+} hub_map_t;
