@@ -165,6 +165,8 @@ class Companion:
         self.lab = Lab(cfg)
         from .lab import PiHole
         self.pihole = PiHole(self.lab, cfg)
+        from .lab import LabAlarm
+        self.lab_alarm = LabAlarm(self.lab)
         from .dev import Dev
         self.dev = Dev(cfg)
         self.mirror = Mirror(cfg)
@@ -604,6 +606,8 @@ class Companion:
                 await asyncio.to_thread(self.alerts.focus, sid)
         elif kind == "speedtest" and self.net:
             asyncio.create_task(self.speedtest())
+        elif kind == "steam_open" and self.steam:
+            await asyncio.to_thread(self.steam.open_library)
         elif kind == "steam_launch" and self.steam:
             await asyncio.to_thread(self.steam.launch, int(msg.get("appid", 0)))
         elif kind == "panel_tap" and msg.get("page") == "ha":
@@ -677,7 +681,7 @@ class Companion:
             await self.send(home_message(self.cfg))
             await self.send(hub_view(self.tiles))
             await self.send(apps_message(self.apps))
-            for panel in (self.ha, self.lab, self.dev, self.pihole):
+            for panel in (self.ha, self.lab, self.dev, self.pihole, self.lab_alarm):
                 if panel.msg:
                     await self.send(panel.msg)
             if self.apps:
@@ -749,6 +753,8 @@ class Companion:
             asyncio.create_task(self.panel_loop(self.ha, 3, "home assistant"))
         if self.lab.enabled:
             asyncio.create_task(self.panel_loop(self.lab, 60, "lab"))
+        if self.lab_alarm.enabled:
+            asyncio.create_task(self.panel_loop(self.lab_alarm, 30, "lab alarm"))
         if self.pihole.enabled:
             asyncio.create_task(self.panel_loop(self.pihole, 30, "pi-hole"))
         if self.dev.enabled:

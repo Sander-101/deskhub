@@ -62,6 +62,8 @@ async def run_briefly(c: Companion):
     c.dev = Dev({})
     from deskhub.lab import PiHole
     c.pihole = PiHole(c.lab, {})
+    from deskhub.lab import LabAlarm
+    c.lab_alarm = LabAlarm(c.lab)
     c.connected_once = False
     c.stats_loop = c.media_loop = c.calendar_loop = c.claude_loop = idle
     c.on_status = lambda connected, detail: said.append((connected, detail))

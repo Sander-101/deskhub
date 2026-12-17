@@ -126,6 +126,26 @@ def test_pihole_message():
     assert ph.poll() is None   # unchanged
 
 
+def test_lab_alarm_waits_and_clears():
+    from deskhub.lab import LabAlarm, broken
+
+    msg = {"nodes": [{"n": "Moon", "state": "ok"}],
+           "services": [{"n": "Sonarr", "state": "auth"}, {"n": "Bazarr", "state": "warn"}, {"n": "Radarr", "state": "rate"}],
+           "facts": [{"l": "Disks", "v": "1 failing", "state": "down"}, {"l": "Offsite (B2)", "v": "18 h ago", "state": "ok"}]}
+    assert broken(msg) == {"Sonarr": "Sonarr: Auth failed", "Disks": "Disks: 1 failing"}
+    t = [0.0]
+    lab = Lab({"lab": {"orbiit": "https://o"}})
+    alarm = LabAlarm(lab, clock=lambda: t[0])
+    lab.problems = broken(msg)
+    assert alarm.poll() == {"type": "lab_alert", "clear": True}   # not yet: a blip
+    t[0] = 200
+    m = alarm.poll()
+    assert m["type"] == "lab_alert" and m["more"] == 1 and m["text"].startswith(("Sonarr", "Disks"))
+    assert alarm.poll() is None                                    # unchanged
+    lab.problems = {}
+    assert alarm.poll() == {"type": "lab_alert", "clear": True}
+
+
 if __name__ == "__main__":
     import sys
     import traceback

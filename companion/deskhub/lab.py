@@ -17,6 +17,7 @@ config.toml:
     [mirror]
     url = "http://192.168.1.105:8090/kaader"
 """
+import hashlib
 import logging
 import ssl
 import struct
@@ -180,6 +181,21 @@ STATE_LABELS = {"down": "Down", "auth": "Auth failed", "conf": "Misconfigured", 
                 "rate": "Rate limited"}
 
 
+BROKEN = {"down": "Down", "auth": "Auth failed", "conf": "Misconfigured"}
+
+
+def broken(msg: dict) -> dict[str, str]:
+    """What is really broken in a Lab message, key -> text. Warnings and rate limits aren't."""
+    out = {}
+    for x in msg.get("nodes", []) + msg.get("services", []):
+        if x.get("state") in BROKEN:
+            out[x["n"]] = f"{x['n']}: {BROKEN[x['state']]}"
+    for f in msg.get("facts", []):
+        if f.get("state") == "down":
+            out[f["l"]] = f"{f['l']}: {f['v']}"
+    return out
+
+
 class Lab:
     def __init__(self, cfg: dict):
         lab = cfg.get("lab") or {}
@@ -188,6 +204,7 @@ class Lab:
         self.msg = None
         self._orbiit = None      # httpx client with the session cookie
         self._sid = ""
+        self.problems: dict[str, str] = {}   # what is broken right now, for LabAlarm
 
     @property
     def enabled(self) -> bool:
@@ -297,6 +314,7 @@ class Lab:
             msg = {"type": "lab", "nodes": [], "services": [{"n": "ORBIIT", "state": "down"}],
                    "summary": "ORBIIT unreachable", "bad": True, "facts": [], "storage": []}
         # Pi-hole has its own view on the Stats page (PiHole below).
+        self.problems = broken(msg)
         if msg == self.msg:
             return None
         self.msg = msg
@@ -410,3 +428,39 @@ class PiHole:
             r.raise_for_status()
             log.info("Pi-hole: blocking %s", "back on" if cmd == "resume" else f"paused for {self.PAUSE_S} s")
             return
+
+
+class LabAlarm:
+    """The red bar along the bottom of the board, only while something is really broken.
+
+    A problem has to last HOLD_S (a blip doesn't count). The bar names the first
+    problem and how many more; it goes away by itself once all are fixed. Its id
+    changes with the set of problems, so a dismissed bar comes back when it changes.
+    """
+    HOLD_S = 180
+
+    def __init__(self, lab: Lab, clock=time.monotonic):
+        self.lab = lab
+        self.enabled = bool(lab.orbiit)
+        self._clock = clock
+        self._since: dict[str, float] = {}
+        self.msg: dict | None = None
+
+    def poll(self) -> dict | None:
+        now = self._clock()
+        current = dict(self.lab.problems)
+        self._since = {k: self._since.get(k, now) for k in current}
+        due = [current[k] for k in sorted(current, key=lambda k: self._since[k]) if now - self._since[k] >= self.HOLD_S]
+        if due:
+            msg = {"type": "lab_alert", "id": hashlib.sha1("|".join(sorted(due)).encode()).hexdigest()[:12],
+                   "text": latin(due[0], 63), "more": len(due) - 1}
+        else:
+            msg = {"type": "lab_alert", "clear": True}
+        if msg == self.msg:
+            return None
+        if due:
+            log.info("lab alarm: %s", "; ".join(due))
+        elif self.msg and not self.msg.get("clear"):
+            log.info("lab alarm cleared")
+        self.msg = msg
+        return msg

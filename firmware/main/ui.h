@@ -21,6 +21,7 @@ void ui_set_panel(const char *name, const hub_panel_tile_t *tiles, int n);
 void ui_set_lab(const hub_lab_t *d);
 void ui_set_dev(const hub_dev_t *d);
 void ui_set_pihole(const hub_pihole_t *d);
+void ui_set_lab_alert(const char *id, const char *text, int more);   // id "" clears
 void ui_set_mirror_frame(uint16_t w, uint16_t h, const uint8_t *rgb565);
 // Apps page logo i: w*h RGB565 then w*h alpha.
 void ui_set_app_logo(int i, uint16_t w, uint16_t h, const uint8_t *px);

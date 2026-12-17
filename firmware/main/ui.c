@@ -464,6 +464,7 @@ void ui_show_page(int page)
     }
     if ((page == PAGE_MIRROR) != (s_page == PAGE_MIRROR)) mirror_set_shown(page == PAGE_MIRROR);
     s_page = page;
+    labalert_page_shown(page);
 }
 
 static void nav_cb(lv_event_t *e)

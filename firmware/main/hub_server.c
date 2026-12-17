@@ -253,6 +253,18 @@ static void ph_top(const cJSON *arr, hub_ph_top_t *top, int *n)
     }
 }
 
+static void on_lab_alert(const cJSON *m)
+{
+    char id[16] = "", text[64] = "";
+    if (!get_bool(m, "clear")) {
+        copy_str(id, sizeof(id), m, "id");
+        copy_str(text, sizeof(text), m, "text");
+    }
+    display_lock();
+    ui_set_lab_alert(id, text, (int)get_num(m, "more", 0));
+    display_unlock();
+}
+
 static void on_pihole(const cJSON *m)
 {
     static hub_pihole_t d;
@@ -824,6 +836,7 @@ static void on_text(int fd, char *text)
         else if (strcmp(type, "lab") == 0) on_lab(m);
         else if (strcmp(type, "dev") == 0) on_dev(m);
         else if (strcmp(type, "pihole") == 0) on_pihole(m);
+        else if (strcmp(type, "lab_alert") == 0) on_lab_alert(m);
         else if (strcmp(type, "ping") == 0) { /* keeps the link marked online */ }
         else ESP_LOGD(TAG, "unknown type %s", type);
     }

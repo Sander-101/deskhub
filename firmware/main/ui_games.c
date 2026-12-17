@@ -84,6 +84,14 @@ void games_launch(uint32_t appid)
     hub_server_send(buf);
 }
 
+extern const lv_image_dsc_t img_steam;
+
+static void steam_cb(lv_event_t *e)
+{
+    (void)e;
+    hub_server_send("{\"type\":\"steam_open\"}");
+}
+
 static void tile_cb(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
@@ -220,6 +228,24 @@ void games_page_create(lv_obj_t *page)
     lv_obj_set_pos(bot, 0, TOP_H + 12);
     lv_obj_t *cap = ui_caption(bot, "RECENT  " "•" "  TAP TO PLAY");
     lv_obj_set_pos(cap, 0, 0);
+
+    // Opens the Steam window on the PC (the library), not a game.
+    lv_obj_t *sb = lv_button_create(bot);
+    lv_obj_remove_style_all(sb);
+    lv_obj_set_size(sb, 104, 34);
+    lv_obj_align(sb, LV_ALIGN_TOP_RIGHT, 0, -9);
+    lv_obj_set_style_radius(sb, 17, 0);
+    lv_obj_set_style_bg_color(sb, lv_color_hex(0x1b2838), 0);   // Steam's navy
+    lv_obj_set_style_bg_color(sb, lv_color_hex(0x2a475e), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(sb, LV_OPA_COVER, 0);
+    lv_obj_set_ext_click_area(sb, 8);
+    lv_obj_remove_flag(sb, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *logo = lv_image_create(sb);
+    lv_image_set_src(logo, &img_steam);
+    lv_obj_align(logo, LV_ALIGN_LEFT_MID, 5, 0);
+    lv_obj_t *st = ui_label(sb, g_font_16, COL_TEXT, "Steam");
+    lv_obj_align(st, LV_ALIGN_LEFT_MID, 40, 0);
+    lv_obj_add_event_cb(sb, steam_cb, LV_EVENT_CLICKED, NULL);
     const int step = (CONTENT_W - 32 - PORT_W) / (HUB_STEAM_RECENT - 1);
     for (int i = 0; i < HUB_STEAM_RECENT; i++) {
         lv_obj_t *b = lv_button_create(bot);

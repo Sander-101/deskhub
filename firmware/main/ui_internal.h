@@ -157,6 +157,7 @@ void dev_status_create(lv_obj_t *view);
 void pihole_view_create(lv_obj_t *view, int h);
 void pihole_refresh(const hub_pihole_t *d);
 void stats_set_pihole_enabled(bool on);
+void labalert_page_shown(int page);
 void dev_refresh(const hub_dev_t *d);
 void panel_set(const char *name, const hub_panel_tile_t *tiles, int n);
 void mirror_page_create(lv_obj_t *page);

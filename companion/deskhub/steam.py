@@ -553,6 +553,11 @@ class Steam:
 
     # -- launch
 
+    def open_library(self):
+        """The Steam window on the PC, at the library."""
+        log.info("opening Steam")
+        open_url("steam://open/games")
+
     def launch(self, appid: int) -> bool:
         playing = self._snap.get("playing")
         allowed = {g["appid"] for g in self._snap.get("recent", [])}
