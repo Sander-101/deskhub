@@ -149,6 +149,9 @@ void shortcuts_create(lv_obj_t *page);
 void shortcuts_refresh(const hub_tile_t *tiles, int n);
 void shortcuts_set_online(bool online);
 void apps_create(lv_obj_t *page);
+int apps_count(void);
+#define APPS_ROW_H 140   // a row of app tiles at the top of the Shortcuts page
+void shortcuts_relayout(void);
 void claude_set_view(int v);
 void ha_page_create(lv_obj_t *page);
 void lab_page_create(lv_obj_t *page);

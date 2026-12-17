@@ -63,8 +63,8 @@ def apps_message(apps: list[dict]) -> dict:
 
 
 def logo_size(n: int) -> int:
-    """Logo side in pixels: big while the tiles are big (8 or fewer)."""
-    return 96 if n <= 8 else 64
+    """Logo side in pixels. The apps are a strip on the Shortcuts page now, so one size."""
+    return 64   # a strip of up to 6 tiles (102 px wide) on top of the Shortcuts page
 
 
 def _desktop_icon_name(program: str) -> str:

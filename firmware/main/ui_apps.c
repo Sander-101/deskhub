@@ -1,5 +1,5 @@
-// Apps page: tiles that open a program or a website on the PC, each with the
-// app's own logo. The companion sends the tiles ({"type":"apps"}) and then each
+// Apps: tiles that open a program or a website on the PC, each with the app's
+// own logo. They sit as a strip along the top of the Shortcuts page. The companion sends the tiles ({"type":"apps"}) and then each
 // logo as an "APP1" frame; until a logo arrives the tile shows its fallback icon.
 #include <stdio.h>
 #include <string.h>
@@ -48,20 +48,13 @@ static void show_logo(int i)
 
 void apps_create(lv_obj_t *page)
 {
-    s_grid = lv_obj_create(page);
-    lv_obj_remove_style_all(s_grid);
-    lv_obj_set_size(s_grid, LV_PCT(100), LV_PCT(100));
-    lv_obj_remove_flag(s_grid, LV_OBJ_FLAG_SCROLLABLE);
+    // page: the strip's box, sized by the Shortcuts page.
+    s_grid = page;
+}
 
-    s_empty = lv_obj_create(page);
-    lv_obj_remove_style_all(s_empty);
-    lv_obj_set_size(s_empty, LV_PCT(100), LV_PCT(100));
-    lv_obj_t *icon = ui_label(s_empty, g_icon_80, COL_DIM, ICON_APPS);
-    lv_obj_align(icon, LV_ALIGN_CENTER, 0, -40);
-    lv_obj_t *msg = ui_label(s_empty, g_font_24, COL_MUTED, "No apps yet");
-    lv_obj_align(msg, LV_ALIGN_CENTER, 0, 24);
-    lv_obj_t *sub = ui_label(s_empty, g_font_16, COL_DIM, "Add [[apps]] to the companion's config.toml");
-    lv_obj_align(sub, LV_ALIGN_CENTER, 0, 56);
+int apps_count(void)
+{
+    return s_count;
 }
 
 void apps_refresh(const hub_tile_t *tiles, int n)
@@ -75,19 +68,17 @@ void apps_refresh(const hub_tile_t *tiles, int n)
     memset(s_img, 0, sizeof(s_img));
     memset(s_glyph, 0, sizeof(s_glyph));
     s_count = n;
-    if (n == 0) {
-        lv_obj_remove_flag(s_empty, LV_OBJ_FLAG_HIDDEN);
-        return;
-    }
-    lv_obj_add_flag(s_empty, LV_OBJ_FLAG_HIDDEN);
+    shortcuts_relayout();   // the strip's height follows the number of apps
+    if (n == 0) return;
 
-    int cols = n <= 4 ? 2 : n <= 6 ? 3 : 4;
+    // One row of up to 6, else two rows.
+    int cols = n <= 6 ? n : (n + 1) / 2;
     int rows = (n + cols - 1) / cols;
-    const int W = CONTENT_W, H = CONTENT_H;
+    const int W = CONTENT_W, H = rows * APPS_ROW_H + (rows - 1) * GAP;   // the strip shortcuts_relayout() made
     int tw = (W - (cols - 1) * GAP) / cols;
     int th = (H - (rows - 1) * GAP) / rows;
-    const lv_font_t *icon_font = th >= 140 ? g_icon_80 : g_icon_48;
-    const lv_font_t *label_font = th >= 120 ? g_font_20 : g_font_16;
+    const lv_font_t *icon_font = g_icon_48;
+    const lv_font_t *label_font = g_font_16;
 
     for (int i = 0; i < n; i++) {
         const hub_tile_t *t = &tiles[i];
@@ -109,17 +100,17 @@ void apps_refresh(const hub_tile_t *tiles, int n)
         lv_obj_add_event_cb(b, tile_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
 
         lv_obj_t *img = lv_image_create(b);
-        lv_obj_align(img, LV_ALIGN_CENTER, 0, -16);
+        lv_obj_align(img, LV_ALIGN_CENTER, 0, -12);
         char glyph[5];
         lv_obj_t *ic = ui_label(b, icon_font, COL_TEXT, ui_icon_by_name(t->icon, glyph));
         lv_obj_set_style_text_color(ic, lv_color_lighten(tint, 140), 0);
-        lv_obj_align(ic, LV_ALIGN_CENTER, 0, -16);
+        lv_obj_align(ic, LV_ALIGN_CENTER, 0, -12);
 
         lv_obj_t *lb = ui_label(b, label_font, COL_TEXT, t->label);
         ui_marquee(lb);
-        lv_obj_set_width(lb, tw - 16);
+        lv_obj_set_width(lb, tw - 12);
         lv_obj_set_style_text_align(lb, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(lb, LV_ALIGN_BOTTOM_MID, 0, -14);
+        lv_obj_align(lb, LV_ALIGN_BOTTOM_MID, 0, -10);
         if (!g_pc_online) lv_obj_add_state(b, LV_STATE_DISABLED);
         s_img[i] = img;
         s_glyph[i] = ic;

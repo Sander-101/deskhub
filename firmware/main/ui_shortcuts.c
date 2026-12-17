@@ -9,8 +9,9 @@
 
 #define GAP 14
 
-static lv_obj_t *s_grid, *s_empty;
+static lv_obj_t *s_grid, *s_empty, *s_apps;
 static int s_count;
+static hub_tile_t s_tiles[HUB_MAX_TILES];   // to lay out again when the apps strip changes
 static uint32_t s_lit;                       // tiles that are on (bit per tile)
 static lv_obj_t *s_btn[HUB_MAX_TILES], *s_icon[HUB_MAX_TILES];
 static lv_color_t s_tint[HUB_MAX_TILES];
@@ -43,6 +44,14 @@ static void tile_cb(lv_event_t *e)
 
 void shortcuts_create(lv_obj_t *page)
 {
+    s_apps = lv_obj_create(page);
+    lv_obj_remove_style_all(s_apps);
+    lv_obj_set_pos(s_apps, 0, 0);
+    lv_obj_set_size(s_apps, CONTENT_W, APPS_ROW_H);
+    lv_obj_remove_flag(s_apps, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_apps, LV_OBJ_FLAG_HIDDEN);
+    apps_create(s_apps);
+
     s_grid = lv_obj_create(page);
     lv_obj_remove_style_all(s_grid);
     lv_obj_set_size(s_grid, LV_PCT(100), LV_PCT(100));
@@ -61,17 +70,28 @@ void shortcuts_create(lv_obj_t *page)
 
 void shortcuts_refresh(const hub_tile_t *tiles, int n)
 {
+    if (tiles != s_tiles) memcpy(s_tiles, tiles, sizeof(hub_tile_t) * (n < HUB_MAX_TILES ? n : HUB_MAX_TILES));
+    // The apps strip takes the top: one row for up to 6 apps, two for more.
+    int na = apps_count(), arows = na == 0 ? 0 : na <= 6 ? 1 : 2;
+    int ah = arows ? arows * APPS_ROW_H + (arows - 1) * GAP : 0;
+    lv_obj_set_size(s_apps, CONTENT_W, ah ? ah : 1);
+    if (ah) lv_obj_remove_flag(s_apps, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_apps, LV_OBJ_FLAG_HIDDEN);
+    int gy = ah ? ah + GAP : 0;
+    lv_obj_set_pos(s_grid, 0, gy);
+    lv_obj_set_size(s_grid, CONTENT_W, CONTENT_H - gy);
     lv_obj_clean(s_grid);
     s_count = n;
     if (n == 0) {
-        lv_obj_remove_flag(s_empty, LV_OBJ_FLAG_HIDDEN);
+        if (na) lv_obj_add_flag(s_empty, LV_OBJ_FLAG_HIDDEN);   // the apps fill the page
+        else lv_obj_remove_flag(s_empty, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     lv_obj_add_flag(s_empty, LV_OBJ_FLAG_HIDDEN);
 
-    int cols = n <= 4 ? 2 : n <= 6 ? 3 : 4;
+    int cols = n <= 4 ? (gy ? n : 2) : n <= 6 ? 3 : 4;
     int rows = (n + cols - 1) / cols;
-    const int W = CONTENT_W, H = CONTENT_H;
+    const int W = CONTENT_W, H = CONTENT_H - gy;
     int tw = (W - (cols - 1) * GAP) / cols;
     int th = (H - (rows - 1) * GAP) / rows;
     const lv_font_t *icon_font = th >= 140 ? g_icon_80 : g_icon_48;
@@ -117,6 +137,11 @@ void shortcuts_refresh(const hub_tile_t *tiles, int n)
         s_tint[i] = tint;
     }
     apply_lit();
+}
+
+void shortcuts_relayout(void)
+{
+    if (s_grid) shortcuts_refresh(s_tiles, s_count);
 }
 
 void shortcuts_set_online(bool online)

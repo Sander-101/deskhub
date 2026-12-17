@@ -443,6 +443,8 @@ void ui_show_page(int page)
         stats_set_view(1);
         page = PAGE_STATS;
     }
+    // Apps are a strip on top of the Shortcuts page.
+    if (page == PAGE_APPS) page = PAGE_SHORTCUTS;
     // So is the work map, inside the AI page.
     if (page == PAGE_MAP) {
         if (!(g_pages_mask & (1u << PAGE_MAP))) return;
@@ -475,16 +477,19 @@ static void nav_cb(lv_event_t *e)
 // Show only the enabled pages in the rail (flex layout closes the gaps).
 static void apply_layout(void)
 {
+    // Apps live on the Shortcuts page, so turning Apps on brings that page along.
+    if (g_pages_mask & (1u << PAGE_APPS)) g_pages_mask |= 1u << PAGE_SHORTCUTS;
     int shown = 0;
     for (int i = 0; i < PAGE_COUNT; i++) {
-        bool on = (g_pages_mask & (1u << i)) && i != PAGE_NETWORK && i != PAGE_MAP;   // they live in Stats and AI
+        bool on = (g_pages_mask & (1u << i)) && i != PAGE_NETWORK && i != PAGE_MAP   // they live in Stats and AI
+                  && i != PAGE_APPS;                                               // and on Shortcuts
         if (on) lv_obj_remove_flag(s_nav[i], LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_nav[i], LV_OBJ_FLAG_HIDDEN);
         shown += on;
     }
     // Share the rail's height between the tabs that are shown, so it is filled
     // whether 4 or 10 pages are on (capped so a few tabs don't get huge).
-    int status = 2 * lv_font_get_line_height(g_icon_24) + 8;
+    int status = lv_font_get_line_height(g_icon_24) + 8;   // PC and Wi-Fi side by side
     if (g_nav == NAV_BOTTOM) {
         // The same idea across the dock's width (the status icons take ~80 px).
         int avail = 800 - 28 - 40 - (shown + 2) * RAIL_GAP;
@@ -754,6 +759,15 @@ static void build_rail(lv_obj_t *scr)
         lv_obj_set_style_pad_right(status, 4, 0);
         lv_obj_remove_flag(status, LV_OBJ_FLAG_SCROLLABLE);
         font = g_icon_20;
+    } else {
+        // On a side rail: PC and Wi-Fi side by side, which gives the tabs a row back.
+        status = lv_obj_create(rail);
+        lv_obj_remove_style_all(status);
+        lv_obj_set_size(status, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(status, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(status, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(status, 8, 0);
+        lv_obj_remove_flag(status, LV_OBJ_FLAG_SCROLLABLE);
     }
     s_pc_icon = ui_label(status, font, COL_DIM, ICON_DESKTOP_WINDOWS);
     s_wifi_icon = ui_label(status, font, COL_DIM, ICON_WIFI_OFF);
@@ -872,7 +886,7 @@ void ui_init(void)
     void (*creators[PAGE_COUNT])(lv_obj_t *) = {
         home_create, stats_create, claude_create, calendar_create, weather_page_create, media_create,
         printer_create, shortcuts_create, timer_page_create, games_page_create, page_none,
-        github_page_create, page_none, apps_create, ha_page_create, lab_page_create, mirror_page_create,
+        github_page_create, page_none, page_none, ha_page_create, lab_page_create, mirror_page_create,
     };
     for (int i = 0; i < PAGE_COUNT; i++) {
         lv_obj_t *p = lv_obj_create(scr);
