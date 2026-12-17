@@ -215,6 +215,7 @@ icon = "screenshot_monitor"
 color = "#2f6f5e"
 action = "keys"
 target = "win+shift+s"
+# Linux (KDE): action = "run", target = "spectacle --region" (keys need ydotool on Wayland)
 
 [[shortcuts]]
 label = "Terminal"
@@ -222,6 +223,7 @@ icon = "terminal"
 color = "#2b2f3a"
 action = "run"
 target = "wt.exe"
+# Linux: target = "ghostty", "konsole" or "kgx"
 
 [[shortcuts]]
 label = "Downloads"

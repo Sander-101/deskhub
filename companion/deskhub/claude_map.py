@@ -7,8 +7,9 @@ moved last and turns it into one message for the board:
     {"type": "map", "active": true, "project": "deskhub", "state": "working",
      "at": [...], "count": [...], "log": [{"st": 2, "name": "Read", "t": 1765981234}]}
 
-"at" and "count" have one entry per station, in STATIONS order: when it was last
-used (unix seconds, 0 = not in this session) and how often. Only sessions in the
+"at", "count" and "err" have one entry per station, in STATIONS order: when it was
+last used (unix seconds, 0 = not in this session), how often, and whether its latest
+step failed. A failed log entry has "fail": true. Only sessions in the
 terminal or the desktop app on this PC run the hooks; web sessions aren't seen.
 """
 import json
@@ -25,15 +26,20 @@ LOG_ROWS = 8
 def build_message(sid: str | None, rec: dict | None) -> dict:
     if not rec:
         return {"type": "map", "active": False}
-    at, count = [0] * len(STATIONS), [0] * len(STATIONS)
+    at, count, err = [0] * len(STATIONS), [0] * len(STATIONS), [False] * len(STATIONS)
     log = []
     for ev in rec.get("events") or []:
         try:
             i, t = STATIONS.index(ev["st"]), int(float(ev["t"]))
         except (KeyError, ValueError, TypeError):
             continue
-        at[i] = max(at[i], t)
-        log.append({"st": i, "name": ascii_fold(str(ev.get("name") or ""), 23), "t": t})
+        fail = bool(ev.get("fail"))
+        if t >= at[i]:
+            at[i], err[i] = t, fail   # events are oldest first: the latest step decides
+        entry = {"st": i, "name": ascii_fold(str(ev.get("name") or ""), 23), "t": t}
+        if fail:
+            entry["fail"] = True
+        log.append(entry)
     for name, n in (rec.get("counts") or {}).items():
         if name in STATIONS and isinstance(n, int):
             count[STATIONS.index(name)] = n
@@ -45,6 +51,7 @@ def build_message(sid: str | None, rec: dict | None) -> dict:
         "state": str(rec.get("state") or ""),
         "at": at,
         "count": count,
+        "err": err,
         "log": log[-LOG_ROWS:][::-1],   # newest first
     }
 

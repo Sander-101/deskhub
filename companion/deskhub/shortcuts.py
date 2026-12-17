@@ -2,6 +2,8 @@
 import ctypes
 import logging
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 
@@ -141,6 +143,15 @@ def run_tile(tile: dict, media=None):
     log.info("shortcut %r: %s %s", tile["label"], action, target)
     if action == "keys":
         press_combo(target)
+    elif action == "run" and LINUX:
+        # Through the shell (so "code ~/project" and pipes work), in its own session so it
+        # outlives a companion restart. A missing program would only reach the shell's
+        # stderr, so check first and say so in the companion's log.
+        program = shlex.split(target)[0] if target.strip() else ""
+        if not program or not shutil.which(os.path.expanduser(program)):
+            raise RuntimeError(f"program {program!r} not found (Windows' wt.exe won't run here: try ghostty or konsole)")
+        subprocess.Popen(target, shell=True, start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif action == "run":
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
         subprocess.Popen(target, shell=True, creationflags=flags)

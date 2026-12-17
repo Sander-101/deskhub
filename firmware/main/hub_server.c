@@ -572,7 +572,8 @@ static void on_alert(const cJSON *m)
 }
 
 // Claude Code work map: {"type":"map","active":true,"project":"..","state":"working",
-// "at":[..],"count":[..],"log":[{"st":2,"name":"Read","t":..},...]} (one at/count per station).
+// "at":[..],"count":[..],"err":[..],"log":[{"st":2,"name":"Read","t":..,"fail":true},...]}
+// (one at/count/err per station; "fail" only on steps that failed).
 static void on_map(const cJSON *m)
 {
     static hub_map_t g;
@@ -593,6 +594,11 @@ static void on_map(const cJSON *m)
         if (i >= HUB_MAP_STATIONS) break;
         g.count[i++] = cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble < 1e6 ? (int)it->valuedouble : 0;
     }
+    i = 0;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "err")) {
+        if (i >= HUB_MAP_STATIONS) break;
+        g.err[i++] = cJSON_IsTrue(it);
+    }
     cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "log")) {
         if (g.log_count >= HUB_MAP_LOG) break;
         double st = get_num(it, "st", -1), t = get_num(it, "t", 0);
@@ -601,6 +607,7 @@ static void on_map(const cJSON *m)
         g.log_st[k] = (uint8_t)st;
         copy_str(g.log_name[k], sizeof(g.log_name[k]), it, "name");
         g.log_t[k] = t > 0 && t < 4e9 ? (time_t)t : 0;
+        g.log_fail[k] = get_bool(it, "fail");
     }
     display_lock();
     ui_set_map(&g);

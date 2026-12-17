@@ -2,7 +2,7 @@
 //
 // CLAUDE sits in the middle with one station per kind of step around it (You,
 // Model, Files, Shell, ...). A station flashes when a step of its kind finishes,
-// then stays lit in its colour with a count. The card on the right names the
+// then stays lit in its colour with a count; red when its latest step failed. The card on the right names the
 // session's folder, says whether it works or waits, and lists the latest steps.
 // The companion sends {"type":"map",...} from the Claude Code hooks (claude_map.py).
 #include <math.h>
@@ -202,13 +202,19 @@ static void fmt_ago(char *buf, size_t n, time_t t, time_t now)
     else snprintf(buf, n, "%ldh", s / 3600);
 }
 
+// The station's colour, or red while its latest step is a failed one.
+static uint32_t station_color(int i)
+{
+    return g_map.err[i] ? COL_BAD : ST[i].color;
+}
+
 static void station_rest(int i, bool used)
 {
-    uint32_t c = used ? ST[i].color : COL_BORDER;
+    uint32_t c = used ? station_color(i) : COL_BORDER;
     lv_obj_set_style_border_color(s_dot[i], lv_color_hex(c), 0);
-    lv_obj_set_style_bg_color(s_dot[i], lv_color_hex(used ? ST[i].color : COL_CARD), 0);
+    lv_obj_set_style_bg_color(s_dot[i], lv_color_hex(used ? c : COL_CARD), 0);
     if (!lv_anim_get(s_dot[i], opa_cb)) lv_obj_set_style_bg_opa(s_dot[i], used ? REST_OPA : LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(s_glyph[i], lv_color_hex(used ? ST[i].color : COL_DIM), 0);
+    lv_obj_set_style_text_color(s_glyph[i], lv_color_hex(used ? c : COL_DIM), 0);
     lv_obj_set_style_line_color(s_line[i], lv_color_hex(c), 0);
     lv_obj_set_style_line_opa(s_line[i], used ? LV_OPA_60 : LV_OPA_COVER, 0);
 }
@@ -227,7 +233,9 @@ static void refresh_rows(void)
         int st = g_map.log_st[k];
         lv_obj_remove_flag(s_row[k], LV_OBJ_FLAG_HIDDEN);
         if (strcmp(lv_label_get_text(s_row_icon[k]), ST[st].glyph) != 0) lv_label_set_text(s_row_icon[k], ST[st].glyph);
-        lv_obj_set_style_text_color(s_row_icon[k], lv_color_hex(ST[st].color), 0);
+        bool fail = g_map.log_fail[k];
+        lv_obj_set_style_text_color(s_row_icon[k], lv_color_hex(fail ? COL_BAD : ST[st].color), 0);
+        lv_obj_set_style_text_color(s_row_name[k], lv_color_hex(fail ? COL_BAD : COL_TEXT), 0);
         if (strcmp(lv_label_get_text(s_row_name[k]), g_map.log_name[k]) != 0) lv_label_set_text(s_row_name[k], g_map.log_name[k]);
         char ago[12];
         fmt_ago(ago, sizeof(ago), g_map.log_t[k], now);
@@ -253,13 +261,13 @@ void map_refresh(void)
         s_seen[i] = at;
         station_rest(i, used || at);
         if (fresh) {
-            lv_obj_set_style_bg_color(s_dot[i], lv_color_hex(ST[i].color), 0);
+            lv_obj_set_style_bg_color(s_dot[i], lv_color_hex(station_color(i)), 0);
             flash(s_dot[i], LV_OPA_COVER, REST_OPA);
             if (newest < 0 || at > g_map.at[newest]) newest = i;
         }
     }
     if (newest >= 0) {
-        lv_obj_set_style_bg_color(s_core, lv_color_hex(ST[newest].color), 0);
+        lv_obj_set_style_bg_color(s_core, lv_color_hex(station_color(newest)), 0);
         flash(s_core, LV_OPA_50, LV_OPA_TRANSP);
     }
 

@@ -25,7 +25,8 @@ STATE = DEST / "statusline_previous.json"
 SRC = pathlib.Path(__file__).resolve().parent / "deskhub" / "statusline_bridge.py"
 HOOK_BRIDGE = DEST / "hook_bridge.py"
 HOOK_SRC = pathlib.Path(__file__).resolve().parent / "deskhub" / "hook_bridge.py"
-HOOK_EVENTS = ["Notification", "PermissionRequest", "PreToolUse", "UserPromptSubmit", "PostToolUse", "Stop",
+HOOK_EVENTS = ["Notification", "PermissionRequest", "PreToolUse", "UserPromptSubmit", "PostToolUse",
+               "PostToolUseFailure", "Stop",
                "SessionEnd"]
 # PreToolUse only for the tools that wait for you, so other tool calls skip the hook.
 HOOK_MATCHERS = {"PreToolUse": "AskUserQuestion|ExitPlanMode"}

@@ -133,7 +133,7 @@ def record(event: str, data: dict):
         # Finished its turn. The companion alerts once it has been idle a little
         # while (the desktop app never sends Claude Code's idle_prompt notification).
         state = "idle"
-    elif event not in ("UserPromptSubmit", "PostToolUse"):
+    elif event not in ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure"):
         return
     cwd = str(data.get("cwd") or "")
     # The work map: which station each step touched, kept from earlier runs of this hook.
@@ -146,12 +146,15 @@ def record(event: str, data: dict):
     step = None
     if event == "UserPromptSubmit":
         step = ("you", "Prompt")
-    elif event == "PostToolUse" and tool:
+    elif event in ("PostToolUse", "PostToolUseFailure") and tool:
         step = (station(tool), tool_label(tool))
     elif event == "Stop":
         step = ("model", "Reply")
     if step:
-        events = (events + [{"st": step[0], "name": step[1], "t": round(time.time(), 1)}])[-MAP_EVENTS:]
+        ev = {"st": step[0], "name": step[1], "t": round(time.time(), 1)}
+        if event == "PostToolUseFailure":
+            ev["fail"] = True   # the map shows it red
+        events = (events + [ev])[-MAP_EVENTS:]
         counts[step[0]] = int(counts.get(step[0], 0)) + 1
     rec = {
         "state": state,

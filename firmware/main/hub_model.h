@@ -237,8 +237,10 @@ typedef struct {
     char state[16];                    // "working" | "permission" | "input" | "idle"
     time_t at[HUB_MAP_STATIONS];       // when each station was last used, 0 = not yet
     int count[HUB_MAP_STATIONS];       // how often, this session
+    bool err[HUB_MAP_STATIONS];        // the station's latest step failed
     int log_count;                     // latest steps, newest first
     uint8_t log_st[HUB_MAP_LOG];
     char log_name[HUB_MAP_LOG][24];
     time_t log_t[HUB_MAP_LOG];
+    bool log_fail[HUB_MAP_LOG];
 } hub_map_t;

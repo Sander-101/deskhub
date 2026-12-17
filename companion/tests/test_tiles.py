@@ -4,7 +4,9 @@ message the board gets. Reads (never changes) the real mute states on Windows.
     uv run python tests/test_tiles.py
 """
 import os
+import pathlib
 import sys
+import time
 
 from deskhub import audio_state
 from deskhub.shortcuts import lit_message, load_tiles, tile_state
@@ -42,6 +44,25 @@ if sys.platform == "win32":
         check(isinstance(st.get("speaker_mute"), bool), f"speaker mute readable: {st}")
     else:
         print("skip speaker mute: no audio device (CI runner)")
+
+# Linux: a "run" tile whose program isn't installed says so instead of failing silently.
+if sys.platform.startswith("linux"):
+    import tempfile
+
+    from deskhub.shortcuts import run_tile
+
+    try:
+        run_tile({"label": "Terminal", "action": "run", "target": "wt.exe"})
+        problems.append("missing program raised nothing")
+    except RuntimeError as e:
+        check("wt.exe" in str(e) and "not found" in str(e), f"missing program message: {e}")
+    marker = pathlib.Path(tempfile.mkdtemp()) / "ran"
+    run_tile({"label": "Touch", "action": "run", "target": f'touch "{marker}"'})
+    for _ in range(50):
+        if marker.exists():
+            break
+        time.sleep(0.05)
+    check(marker.exists(), "a run tile with arguments runs through the shell")
 
 print("\nPROBLEMS:" if problems else "\nOK", problems if problems else "")
 sys.exit(1 if problems else 0)

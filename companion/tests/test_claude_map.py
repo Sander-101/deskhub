@@ -57,12 +57,26 @@ rec = json.loads((tmp / "abc123.json").read_text())
 check(len(rec["events"]) == hb.MAP_EVENTS, f"events capped: {len(rec['events'])}")
 check(rec["counts"]["files"] == 22, f"counts keep growing: {rec['counts']}")
 
+# A failed step is kept, marked; the next success at that station clears the mark.
+hb.record("PostToolUseFailure", {**base, "tool_name": "Bash", "error": "exit 1"})
+rec = json.loads((tmp / "abc123.json").read_text())
+check(rec["events"][-1].get("fail") is True and rec["events"][-1]["st"] == "shell", f"failure kept {rec['events'][-1]}")
+check("exit 1" not in json.dumps(rec), "the error text isn't stored")
+fmsg = build_message("abc123", rec)
+check(fmsg["err"][STATIONS.index("shell")] is True and fmsg["log"][0].get("fail"), f"shell red {fmsg['err']}")
+check(fmsg["err"][STATIONS.index("files")] is False, "files not red")
+hb.record("PostToolUse", {**base, "tool_name": "Bash"})
+rec = json.loads((tmp / "abc123.json").read_text())
+check(build_message("abc123", rec)["err"][STATIONS.index("shell")] is False, "a success clears red")
+for _ in range(20):
+    hb.record("PostToolUse", {**base, "tool_name": "Grep"})
+
 # ---- the message ----------------------------------------------------------------
 m = ClaudeMap(root=tmp)
 msg = m.poll()
 check(msg and msg["active"] and msg["project"] == "deskhub", f"map msg {msg}")
 check(len(msg["at"]) == len(STATIONS) and len(msg["count"]) == len(STATIONS), "one entry per station")
-check(msg["count"][STATIONS.index("files")] == 22, f"files count {msg['count']}")
+check(msg["count"][STATIONS.index("files")] == 42, f"files count {msg['count']}")
 check(msg["at"][STATIONS.index("files")] >= int(time.time()) - 5, "files used just now")
 check(len(msg["log"]) == 8 and msg["log"][0]["name"] == "Grep", f"log newest first {msg['log'][:2]}")
 check(m.poll() is None, "unchanged: nothing new to send")
