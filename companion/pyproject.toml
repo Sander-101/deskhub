@@ -14,6 +14,7 @@ dependencies = [
     "recurring-ical-events>=3",
     "caldav>=1.4",
     "keyring>=25",
+    "cryptography>=42",   # deskhub-backup: the encrypted setup file
     "tomlkit>=0.13",
     "tzdata>=2024.1",
     "pyserial>=3.5",
@@ -38,6 +39,7 @@ deskhub-install = "deskhub.install_startup:main"
 deskhub-flash = "deskhub.flash_cli:main"
 deskhub-config = "deskhub.configurator:main"
 deskhub-secrets = "deskhub.secrets_cli:main"
+deskhub-backup = "deskhub.backup_cli:main"
 
 [dependency-groups]
 dev = [
