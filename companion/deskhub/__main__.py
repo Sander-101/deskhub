@@ -48,10 +48,29 @@ LOG_FILE = pathlib.Path.home() / ".deskhub" / "companion.log"
 _instance_mutex = None
 
 
-def single_instance() -> bool:
-    """True if no other companion runs for this user (a named Windows mutex)."""
+LOCK_FILE = pathlib.Path.home() / ".deskhub" / "companion.lock"
+
+
+def single_instance(lock_file: pathlib.Path | None = None) -> bool:
+    """True if no other companion runs for this user (a named Windows mutex; elsewhere
+    an flock on ~/.deskhub/companion.lock, which the OS drops when the process ends)."""
     global _instance_mutex
     if sys.platform != "win32":
+        import fcntl
+
+        path = lock_file or LOCK_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        f = open(path, "a+")
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.close()
+            return False
+        f.seek(0)
+        f.truncate()
+        f.write(f"{os.getpid()}\n")
+        f.flush()
+        _instance_mutex = f
         return True
     import ctypes
 
@@ -64,6 +83,9 @@ def single_instance() -> bool:
 def release_instance():
     """Let another companion start (before restarting this one)."""
     global _instance_mutex
+    if _instance_mutex and sys.platform != "win32":
+        _instance_mutex.close()   # closing the file drops the flock
+        _instance_mutex = None
     if _instance_mutex:
         import ctypes
 
@@ -658,7 +680,8 @@ def main():
     logging.getLogger("httpx").setLevel(logging.WARNING)
     if not single_instance():
         # Two companions would keep knocking each other off the board.
-        log.error("the companion is already running (maybe started with Windows); not starting another")
+        log.error("the companion is already running (maybe started with %s); not starting another",
+                  "Windows" if sys.platform == "win32" else "systemd: systemctl --user status deskhub-companion")
         sys.exit("The Desk Hub companion is already running. Stop that one first.")
     path = find_config(args.config)
     cfg = tomllib.loads(path.read_text(encoding="utf-8"))

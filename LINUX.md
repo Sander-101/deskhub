@@ -19,6 +19,7 @@ otherwise here.
 | Claude Code usage and alerts | Same as Windows. *Show on PC* can't bring a window to the front (Wayland doesn't allow it). |
 | Start with your desktop | A systemd **user** service instead of a Startup shortcut. |
 | Tray icon | Not on Linux. Open the settings page with `uv run deskhub-config`. |
+| One companion at a time | An `flock` on `~/.deskhub/companion.lock`: a second one (say, in a terminal while the service runs) exits with a message. |
 
 ## 1. Install the tools
 
