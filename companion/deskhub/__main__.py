@@ -754,9 +754,32 @@ def main():
         if tray.start():
             companion.on_status = tray.set_status
     try:
-        asyncio.run(companion.run())
+        asyncio.run(run_until_stopped(companion))
     except KeyboardInterrupt:
         pass
+
+
+async def run_until_stopped(companion):
+    """Run the companion; on SIGTERM put the board to sleep first, then exit.
+
+    On Linux, shutting down or restarting the PC first ends the desktop session, and
+    systemd stops the companion with SIGTERM before logind ever announces the
+    shutdown. Without this the board would stay lit with stale data. A plain restart
+    of the companion wakes the board again with its first message.
+    """
+    import signal
+
+    if sys.platform != "win32":
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
+    try:
+        await companion.run()
+    except asyncio.CancelledError:
+        if pc_sleep_mode(companion.cfg) != "none":
+            log.info("stopping: the board goes dark")
+            try:
+                await asyncio.wait_for(companion.send({"type": "pc_power", "asleep": True}), 2)
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":
