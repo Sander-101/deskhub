@@ -61,6 +61,7 @@ typedef struct {
 } hub_event_t;
 
 #define HUB_MAX_TILES 16
+#define HUB_MAX_APPS 16   // Apps page tiles (same hub_tile_t)
 typedef struct {
     uint32_t color;
     char label[32];

@@ -16,6 +16,9 @@ void ui_set_server_art(uint32_t id, uint16_t w, uint16_t h, const uint8_t *rgb56
 // days: how far ahead the companion looked for events.
 void ui_set_events(const hub_event_t *ev, int n, int days);
 void ui_set_tiles(const hub_tile_t *tiles, int n);
+void ui_set_apps(const hub_tile_t *tiles, int n);
+// Apps page logo i: w*h RGB565 then w*h alpha.
+void ui_set_app_logo(int i, uint16_t w, uint16_t h, const uint8_t *px);
 void ui_set_weather(const hub_weather_t *w);
 void ui_set_claude(const hub_claude_t *c);
 void ui_set_printers(const hub_printer_t *p, int n);

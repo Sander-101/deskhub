@@ -24,6 +24,7 @@
 #define ICON_NIGHTS_STAY        "\xEE\xA9\x86" /* ea46 */
 #define ICON_AIR                "\xEE\xBF\x98" /* efd8 */
 #define ICON_WATER_DROP         "\xEE\x9E\x98" /* e798 */
+#define ICON_APPS               "\xEE\x97\x83" /* e5c3 */
 #define ICON_GRID_VIEW          "\xEE\xA6\xB0" /* e9b0 */
 #define ICON_WIFI               "\xEE\x98\xBE" /* e63e */
 #define ICON_WIFI_OFF           "\xEE\x99\x88" /* e648 */

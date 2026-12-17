@@ -86,7 +86,7 @@ void ui_send_server(const char *cmd, int value);
 void ui_show_page(int page);
 
 enum { PAGE_HOME, PAGE_STATS, PAGE_CLAUDE, PAGE_CALENDAR, PAGE_WEATHER, PAGE_MEDIA, PAGE_PRINTER, PAGE_SHORTCUTS, PAGE_TIMER, PAGE_GAMES, PAGE_NETWORK,
-       PAGE_GITHUB, PAGE_MAP, PAGE_COUNT };
+       PAGE_GITHUB, PAGE_MAP, PAGE_APPS, PAGE_COUNT };
 
 // Pages shown in the rail (bit per PAGE_*). Home is always on.
 extern uint32_t g_pages_mask;
@@ -144,6 +144,10 @@ void weather_page_refresh(void);
 void shortcuts_create(lv_obj_t *page);
 void shortcuts_refresh(const hub_tile_t *tiles, int n);
 void shortcuts_set_online(bool online);
+void apps_create(lv_obj_t *page);
+void apps_refresh(const hub_tile_t *tiles, int n);
+void apps_set_logo(int i, uint16_t w, uint16_t h, const uint8_t *px);
+void apps_set_online(bool online);
 
 // Send a media command ("toggle", "next", "prev", "seek") to the PC.
 void ui_send_media(const char *cmd, int value);

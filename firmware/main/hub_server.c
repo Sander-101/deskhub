@@ -181,6 +181,25 @@ static void on_tiles(const cJSON *m)
     display_unlock();
 }
 
+// Apps page: {"type":"apps","tiles":[{"label":"GitHub","icon":"code","color":"#24292f"},...]}.
+// Logos follow as APP1 frames.
+static void on_apps(const cJSON *m)
+{
+    static hub_tile_t tiles[HUB_MAX_APPS];
+    int n = 0;
+    const cJSON *it;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "tiles")) {
+        if (n >= HUB_MAX_APPS) break;
+        hub_tile_t *t = &tiles[n++];
+        t->color = get_color(it, "color", 0x2a2f3a);
+        copy_str(t->label, sizeof(t->label), it, "label");
+        copy_str(t->icon, sizeof(t->icon), it, "icon");
+    }
+    display_lock();
+    ui_set_apps(tiles, n);
+    display_unlock();
+}
+
 static void on_claude(const cJSON *m)
 {
     static hub_claude_t c;
@@ -299,7 +318,7 @@ static void on_printer(const cJSON *m)
 static void on_layout(const cJSON *m)
 {
     static const char *names[] = {"home", "stats", "ai", "calendar", "weather", "media", "printer", "shortcuts", "timer", "games", "network",
-                                  "github", "map"};
+                                  "github", "map", "apps"};
     uint32_t mask = 1; // Home is always shown
     uint8_t order[32];
     int n = 0;
@@ -659,6 +678,7 @@ static void on_text(int fd, char *text)
         else if (strcmp(type, "net") == 0 || strcmp(type, "internet") == 0) on_net(m);
         else if (strcmp(type, "github") == 0) on_github(m);
         else if (strcmp(type, "map") == 0) on_map(m);
+        else if (strcmp(type, "apps") == 0) on_apps(m);
         else if (strcmp(type, "ping") == 0) { /* keeps the link marked online */ }
         else ESP_LOGD(TAG, "unknown type %s", type);
     }
@@ -685,8 +705,29 @@ static void on_steam_art(const uint8_t *buf, size_t len)
     display_unlock();
 }
 
+// App logo: "APP1" | u32 index | u16 w | u16 h | w*h RGB565 LE | w*h alpha.
+static void on_app_logo(const uint8_t *buf, size_t len)
+{
+    if (len < 12) return;
+    uint32_t i = buf[4] | buf[5] << 8 | buf[6] << 16 | (uint32_t)buf[7] << 24;
+    uint16_t w = buf[8] | buf[9] << 8;
+    uint16_t h = buf[10] | buf[11] << 8;
+    if (i >= HUB_MAX_APPS || w == 0 || h == 0 || w > 160 || h > 160 || len != 12 + (size_t)w * h * 3) {
+        ESP_LOGW(TAG, "bad app logo %u: %ux%u len %u", (unsigned)i, w, h, (unsigned)len);
+        return;
+    }
+    s_last_rx_ms = now_ms();
+    display_lock();
+    ui_set_app_logo((int)i, w, h, buf + 12);
+    display_unlock();
+}
+
 static void on_binary(const uint8_t *buf, size_t len)
 {
+    if (len >= 4 && memcmp(buf, "APP1", 4) == 0) {
+        on_app_logo(buf, len);
+        return;
+    }
     if (len >= 4 && memcmp(buf, "STM1", 4) == 0) {
         on_steam_art(buf, len);
         return;

@@ -238,6 +238,23 @@ icon = "lock"
 color = "#5b3fa0"
 action = "lock"
 
+# Apps page (add "apps" to [pages] enabled): up to 16 tiles with the app's own logo.
+# target: a URL opens in the browser, anything else runs as a program.
+# logo (optional): a file or an https:// URL. Without it the program's icon from the
+#   desktop's icon theme (Linux) or the site's apple-touch-icon.png is used.
+# color (optional): the press tint. icon (optional): shown when no logo is found.
+# The companion reads this at start: restart it after changing the list.
+#
+# [[apps]]
+# label = "GitHub"
+# target = "https://github.com"
+# color = "#24292f"
+#
+# [[apps]]
+# label = "Spotify"
+# target = "spotify"
+# color = "#1db954"
+
 [pages]
 # Where the navigation bar goes: "left" (default), "right" or "bottom". The board
 # restarts once when this changes, to lay its pages out for the new space.

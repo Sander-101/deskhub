@@ -73,7 +73,8 @@ int g_nav = NAV_LEFT;
 static int s_page = -1;
 
 // Default until the companion says otherwise: everything but the printer page.
-uint32_t g_pages_mask = ((1u << PAGE_COUNT) - 1) & ~(1u << PAGE_PRINTER) & ~(1u << PAGE_GITHUB) & ~(1u << PAGE_MAP);
+uint32_t g_pages_mask = ((1u << PAGE_COUNT) - 1) & ~(1u << PAGE_PRINTER) & ~(1u << PAGE_GITHUB) & ~(1u << PAGE_MAP)
+                        & ~(1u << PAGE_APPS);
 hub_printer_t g_printers[HUB_MAX_PRINTERS];
 int g_printer_count;
 
@@ -633,7 +634,7 @@ void ui_set_printers(const hub_printer_t *p, int n)
 static const char *const s_glyphs[PAGE_COUNT] = {
     ICON_HOME, ICON_INSIGHTS, ICON_AUTO_AWESOME, ICON_EVENT, ICON_WB_SUNNY, ICON_MUSIC_NOTE,
     ICON_VIEW_IN_AR, ICON_GRID_VIEW, ICON_TIMER, ICON_SPORTS_ESPORTS, ICON_PUBLIC, ICON_COMMIT,
-    ICON_HUB,
+    ICON_HUB, ICON_APPS,
 };
 
 void ui_rail_set_text(int page, const char *text)
@@ -760,6 +761,7 @@ static void tick_cb(lv_timer_t *t)
     if (pc != g_pc_online) {
         g_pc_online = pc;
         shortcuts_set_online(pc);
+        apps_set_online(pc);
         if (!pc) g_media.active = false;
         // Pages show "PC offline" hints, so redraw them on every change.
         media_refresh();
@@ -860,7 +862,7 @@ void ui_init(void)
     void (*creators[PAGE_COUNT])(lv_obj_t *) = {
         home_create, stats_create, claude_create, calendar_create, weather_page_create, media_create,
         printer_create, shortcuts_create, timer_page_create, games_page_create, page_none,
-        github_page_create, map_page_create,
+        github_page_create, map_page_create, apps_create,
     };
     for (int i = 0; i < PAGE_COUNT; i++) {
         lv_obj_t *p = lv_obj_create(scr);
@@ -963,6 +965,16 @@ void ui_set_events(const hub_event_t *ev, int n, int days)
 void ui_set_tiles(const hub_tile_t *tiles, int n)
 {
     shortcuts_refresh(tiles, n);
+}
+
+void ui_set_apps(const hub_tile_t *tiles, int n)
+{
+    apps_refresh(tiles, n);
+}
+
+void ui_set_app_logo(int i, uint16_t w, uint16_t h, const uint8_t *px)
+{
+    apps_set_logo(i, w, h, px);
 }
 
 void ui_set_tile_state(uint32_t on_mask)

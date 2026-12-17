@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 import websockets
 
 from . import audio_state
+from .apps import apps_message, load_apps, logo_frames
 from .antigravity_usage import AntigravityUsage, antigravity_installed
 from .calendar_feed import fetch_events
 from .claude_alerts import ClaudeAlerts
@@ -157,6 +158,8 @@ class Companion:
                 self.servers = MediaServers(servers, srv_users)
                 log.info("media servers: %s", ", ".join(f"{s.name} ({s.url})" for s in servers))
         self.tiles = load_tiles(cfg)
+        self.apps = load_apps(cfg)
+        self.app_frames = None   # logos, read once on the first connect
         self.tiles_loop_on = False
         # Core Audio calls need COM, so they run on one dedicated thread.
         self.audio_pool = ThreadPoolExecutor(1, thread_name_prefix="audio", initializer=audio_state.com_thread)
@@ -558,6 +561,13 @@ class Companion:
             asyncio.create_task(self.speedtest())
         elif kind == "steam_launch" and self.steam:
             await asyncio.to_thread(self.steam.launch, int(msg.get("appid", 0)))
+        elif kind == "app":
+            i = int(msg.get("id", -1))
+            if 0 <= i < len(self.apps):
+                try:
+                    await asyncio.to_thread(run_tile, self.apps[i])
+                except Exception as e:
+                    log.warning("app %r failed: %s", self.apps[i]["label"], e)
         elif kind == "shortcut":
             i = int(msg.get("id", -1))
             if 0 <= i < len(self.tiles):
@@ -594,6 +604,12 @@ class Companion:
             await self.send({"type": "pc_power", "asleep": self.pc_asleep})
             await self.send(home_message(self.cfg))
             await self.send(hub_view(self.tiles))
+            await self.send(apps_message(self.apps))
+            if self.apps:
+                if self.app_frames is None:
+                    self.app_frames = await asyncio.to_thread(logo_frames, self.apps)
+                for frame in self.app_frames:
+                    await self.send(frame)
             if self.lit_msg:
                 await self.send(self.lit_msg)
             await self.send(self.events_message())
