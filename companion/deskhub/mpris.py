@@ -83,6 +83,13 @@ def parse_player(bus_name: str, props: dict) -> dict:
     }
 
 
+def is_ignored(bus_name: str, ignore) -> bool:
+    """True when the player matches an entry of [media] ignore, e.g. "firefox" for
+    org.mpris.MediaPlayer2.firefox.instance_1_42. Case doesn't matter."""
+    short = bus_name.removeprefix(PREFIX).split(".instance")[0].lower()
+    return any(str(i).strip().lower() in short for i in ignore if str(i).strip())
+
+
 def pick_player(players: list[dict], last_bus: str | None) -> dict | None:
     """The one to show: one that's playing (the last shown wins a tie), else the last
     shown, else one that's paused with something loaded."""
@@ -135,7 +142,8 @@ def read_art(url: str) -> bytes | None:
 
 
 class MprisMedia:
-    def __init__(self):
+    def __init__(self, ignore=()):
+        self.ignore = list(ignore)   # [media] ignore: players never shown
         self._conn = None
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="mpris")
         self._last_bus: str | None = None
@@ -187,11 +195,17 @@ class MprisMedia:
             players.append(parse_player(name, props))
         return players
 
+    def _shown_players(self) -> list[dict]:
+        players = self._players()
+        if self.ignore:
+            players = [p for p in players if not is_ignored(p["bus"], self.ignore)]
+        return players
+
     def _snapshot(self) -> tuple[dict, bytes | None]:
         from .media import to_rgb565_frame
 
         try:
-            players = self._players()
+            players = self._shown_players()
         except Exception as e:
             if not self._warned:
                 log.warning("can't read media players over D-Bus: %s", e)

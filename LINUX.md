@@ -10,7 +10,7 @@ otherwise here.
 | Feature | On Linux |
 | --- | --- |
 | PC stats | `psutil`; CPU name from `/proc/cpuinfo`; NVIDIA GPU through NVML (the proprietary or open NVIDIA driver). Disk is `/`. |
-| Media | **MPRIS** over D-Bus: Spotify, Firefox/Chromium (YouTube), VLC, mpv… Title, artist, cover, seek bar and buttons. |
+| Media | **MPRIS** over D-Bus: Spotify, Firefox/Chromium (YouTube), VLC, mpv… Title, artist, cover, seek bar and buttons. To hide a player (e.g. a Twitch stream in Firefox), add `ignore = ["firefox", "plasma-browser-integration"]` under `[media]` in `config.toml`. |
 | PC sleeps → board sleeps | The board goes dark when the screen **locks** (`org.freedesktop.ScreenSaver`) or the PC **suspends** (logind). Plain monitor power-off (DPMS) without a lock isn't seen. |
 | Shortcut tiles | Keys through **ydotool** (Wayland and X11) or **xdotool** (X11); `open` through `xdg-open`; volume through `wpctl` (or `pactl`); lock through `loginctl lock-session`. |
 | Mic / speaker mute tiles | `wpctl` (PipeWire), falling back to `pactl` (PulseAudio). |

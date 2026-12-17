@@ -75,7 +75,8 @@ def to_rgb565_frame(art_id: int, raw: bytes) -> bytes:
 
 
 class Media:
-    def __init__(self):
+    def __init__(self, ignore=()):
+        self.ignore = list(ignore)   # [media] ignore: only the Linux (MPRIS) side uses it
         self._mgr = None
         self._thumb_key = None
         self._art_id = 0

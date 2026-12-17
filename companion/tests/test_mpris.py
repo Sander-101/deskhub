@@ -65,6 +65,20 @@ check(mpris.pick_player([a], None)["bus"] == "a", "paused one with a title")
 check(mpris.pick_player([{**a, "title": ""}], None) is None, "nothing loaded")
 check(mpris.pick_player([], "a") is None, "no players")
 
+ff = "org.mpris.MediaPlayer2.firefox.instance_1_42"
+check(mpris.is_ignored(ff, ["firefox"]), "firefox ignored")
+check(mpris.is_ignored(ff, ["Firefox "]), "case and spaces don't matter")
+check(not mpris.is_ignored("org.mpris.MediaPlayer2.spotify", ["firefox"]), "spotify not ignored")
+check(not mpris.is_ignored(ff, []) and not mpris.is_ignored(ff, [""]), "empty list ignores nothing")
+check(mpris.is_ignored("org.mpris.MediaPlayer2.plasma-browser-integration", ["plasma-browser-integration"]),
+      "plasma browser integration ignored")
+
+from deskhub.__main__ import media_ignore  # noqa: E402
+
+check(media_ignore({}) == [] and media_ignore({"media": {}}) == [], "no ignore setting")
+check(media_ignore({"media": {"ignore": "firefox"}}) == ["firefox"], "a single string works")
+check(media_ignore({"media": {"ignore": ["firefox", "chromium"]}}) == ["firefox", "chromium"], "a list")
+
 tmp = pathlib.Path(tempfile.mkdtemp())
 from PIL import Image  # noqa: E402
 
@@ -117,7 +131,10 @@ async def main():
     await m.command("toggle")
     await m.command("seek", 90)
     after, _ = await m.snapshot()
-    print(json.dumps({"msg": msg, "art": len(art or b""), "after": after}))
+    hidden = MprisMedia(ignore=["Spotify"])
+    await hidden.start()
+    ignored, _ = await hidden.snapshot()
+    print(json.dumps({"msg": msg, "art": len(art or b""), "after": after, "ignored": ignored}))
 
 asyncio.run(main())
 '''
@@ -144,6 +161,7 @@ if shutil.which("dbus-run-session") and sys.platform.startswith("linux"):
         check(m["source"] == "Spotify" and m["dur"] == 180 and m["pos"] == 30 and m["can_seek"], f"bus times {m}")
         check(m["art_id"] > 0 and out["art"] > 0, f"bus cover {out['art']}")
         check(out["after"]["playing"] is False, f"toggle paused it {out['after']}")
+        check(out["ignored"] == {"type": "media", "active": False}, f"ignored player hidden {out['ignored']}")
         calls = log.read_text() if log.exists() else ""
         check("PlayPause" in calls, f"PlayPause sent: {calls}")
         check("SetPosition ('/fake/track/1', 90000000)" in calls, f"SetPosition sent: {calls}")

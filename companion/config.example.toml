@@ -73,6 +73,10 @@ grid = [
 # store. `users` limits it to some accounts (default: everyone's streams).
 # [media]
 # users = ["alex"]
+# Linux: players never shown on the Media page, matched against the MPRIS name
+# (`busctl --user list | grep mpris` lists them). With KDE's Plasma Browser
+# Integration a browser shows up twice, so list both to hide it.
+# ignore = ["firefox", "plasma-browser-integration"]
 # [[media.servers]]
 # type = "jellyfin"          # or "plex"
 # name = "Jellyfin"

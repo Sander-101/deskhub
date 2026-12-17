@@ -106,6 +106,12 @@ def find_config(arg: str | None) -> pathlib.Path:
     sys.exit("config.toml not found. Copy config.example.toml to config.toml and edit it.")
 
 
+def media_ignore(cfg: dict) -> list[str]:
+    """[media] ignore = ["firefox"]: players the Media page never shows (Linux)."""
+    ignore = (cfg.get("media") or {}).get("ignore") or []
+    return [ignore] if isinstance(ignore, str) else list(ignore)
+
+
 def pick_ai(agent: str, claude: dict | None, codex: dict | None, antigravity: dict | None = None) -> dict:
     """The AI page message. "auto" shows whichever agent was active last (Claude on a tie)."""
     snaps = {"claude": claude, "codex": codex, "antigravity": antigravity}
@@ -139,7 +145,7 @@ class Companion:
         self.on_status = None   # (connected, detail) -> None, e.g. the tray icon
         self.token = hub.get("token", "")
         self.stats = Stats()
-        self.media = Media()
+        self.media = Media(ignore=media_ignore(cfg))
         self.servers = None     # Plex / Jellyfin: their own section on the Media page
         if cfg.get("media_servers") or (cfg.get("media") or {}).get("servers"):
             from .media_server import MediaServers, build_servers, configured_media
@@ -444,6 +450,8 @@ class Companion:
         old = self.cfg
         self.cfg = cfg
         notes = []
+        if getattr(self, "media", None) is not None:
+            self.media.ignore = media_ignore(cfg)
         if "tiles" in changed:
             self.tiles = load_tiles(cfg)
             self.lit_msg = None
