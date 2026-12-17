@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "config.toml"
     path.write_text('[pages]\nenabled = ["home", "timer", "stats"]\n', encoding="utf-8")
     # One answer per page after Home: turn on "ai", keep timer and stats, then the nav bar.
-    answers = iter(["", "y", "", "", "", "", "", "", "", "", "", "", "", "left"])
+    answers = iter(["", "y", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "left"])
     builtins.input = lambda prompt="": next(answers)
     try:
         setup_cli.step_pages(path)

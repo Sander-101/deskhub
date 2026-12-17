@@ -24,6 +24,9 @@
 #define ICON_NIGHTS_STAY        "\xEE\xA9\x86" /* ea46 */
 #define ICON_AIR                "\xEE\xBF\x98" /* efd8 */
 #define ICON_WATER_DROP         "\xEE\x9E\x98" /* e798 */
+#define ICON_HOUSE              "\xEE\xA9\x84" /* ea44 */
+#define ICON_DNS                "\xEE\xA1\xB5" /* e875 */
+#define ICON_TV                 "\xEE\x8C\xB3" /* e333 */
 #define ICON_APPS               "\xEE\x97\x83" /* e5c3 */
 #define ICON_GRID_VIEW          "\xEE\xA6\xB0" /* e9b0 */
 #define ICON_WIFI               "\xEE\x98\xBE" /* e63e */
@@ -68,6 +71,8 @@ static const hub_icon_t HUB_ICONS[] = {
     {"settings", 0xe8b8}, {"refresh", 0xe5d5}, {"dark_mode", 0xe51c},
     {"headphones", 0xf01f}, {"videocam", 0xe04b}, {"movie", 0xe02c},
     {"developer_board", 0xe30d}, {"lan", 0xeb2f}, {"shuffle", 0xe043}, {"repeat", 0xe040},
+    // Home Assistant and Lab panels
+    {"lightbulb", 0xe0f0}, {"person", 0xe7fd}, {"person_off", 0xe510}, {"sensor_door", 0xf1b5}, {"sensor_window", 0xf1b4}, {"tv", 0xe333}, {"door_front", 0xeffc}, {"window", 0xf088}, {"electric_bolt", 0xec1c}, {"euro", 0xea15}, {"house", 0xea44}, {"dns", 0xe875}, {"shield", 0xe9e0}, {"block", 0xe14b}, {"check_circle", 0xe86c}, {"error", 0xe000}, {"warning", 0xe002}, {"key", 0xe73c}, {"live_tv", 0xe639}, {"thermostat", 0xf076}, {"water_drop", 0xe798}, {"router", 0xe328}, {"sensors", 0xe51e},
 };
 #define ICON_TIMER             "\xEE\x90\xA5" /* e425 */
 #define ICON_REPLAY            "\xEE\x81\x82" /* e042 */

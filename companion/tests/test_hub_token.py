@@ -10,6 +10,7 @@ import sys
 
 import websockets
 
+from deskhub.lab import HomeAssistant, Lab, Mirror
 from deskhub.__main__ import Companion, TokenRefused
 
 TOKEN = "test-token"
@@ -56,6 +57,7 @@ async def run_briefly(c: Companion):
     said, logged = [], []
     c.cfg, c.tiles = {}, []
     c.power = c.servers = c.alerts = c.steam = c.github = c.net = None
+    c.ha, c.lab, c.mirror = HomeAssistant({}), Lab({}), Mirror({})
     c.connected_once = False
     c.stats_loop = c.media_loop = c.calendar_loop = c.claude_loop = idle
     c.on_status = lambda connected, detail: said.append((connected, detail))

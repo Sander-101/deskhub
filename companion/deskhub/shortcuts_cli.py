@@ -25,6 +25,9 @@ ICONS = [
     "mail", "chat", "sports_esports", "rocket_launch", "bolt", "star", "favorite",
     "settings", "refresh", "dark_mode", "headphones", "videocam", "movie",
     "developer_board", "lan", "shuffle", "repeat",
+    "lightbulb", "person", "person_off", "sensor_door", "sensor_window", "tv", "door_front",
+    "window", "electric_bolt", "euro", "house", "dns", "shield", "block", "check_circle",
+    "error", "warning", "key", "live_tv", "thermostat", "water_drop", "router", "sensors",
 ]
 
 # action: (what it does, what the target is, the choices for it or None for free text)

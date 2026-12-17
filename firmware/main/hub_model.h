@@ -62,6 +62,17 @@ typedef struct {
 
 #define HUB_MAX_TILES 16
 #define HUB_MAX_APPS 16   // Apps page tiles (same hub_tile_t)
+
+// Home Assistant and Lab page tiles.
+#define HUB_MAX_PANEL 12
+typedef struct {
+    char label[24];
+    char value[24];
+    char icon[20];
+    uint32_t color;
+    bool on;     // lit in its colour
+    bool tap;    // tapping sends it back to the PC
+} hub_panel_tile_t;
 typedef struct {
     uint32_t color;
     char label[32];

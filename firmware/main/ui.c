@@ -74,7 +74,7 @@ static int s_page = -1;
 
 // Default until the companion says otherwise: everything but the printer page.
 uint32_t g_pages_mask = ((1u << PAGE_COUNT) - 1) & ~(1u << PAGE_PRINTER) & ~(1u << PAGE_GITHUB) & ~(1u << PAGE_MAP)
-                        & ~(1u << PAGE_APPS);
+                        & ~(1u << PAGE_APPS) & ~(1u << PAGE_HA) & ~(1u << PAGE_LAB) & ~(1u << PAGE_MIRROR);
 hub_printer_t g_printers[HUB_MAX_PRINTERS];
 int g_printer_count;
 
@@ -462,6 +462,7 @@ void ui_show_page(int page)
         // The logo keeps its colours: dim it when its tab isn't selected.
         if (i == PAGE_CLAUDE) lv_obj_set_style_image_opa(lv_obj_get_child(s_nav[i], 0), on ? LV_OPA_COVER : LV_OPA_50, 0);
     }
+    if ((page == PAGE_MIRROR) != (s_page == PAGE_MIRROR)) mirror_set_shown(page == PAGE_MIRROR);
     s_page = page;
 }
 
@@ -641,7 +642,7 @@ void ui_set_printers(const hub_printer_t *p, int n)
 static const char *const s_glyphs[PAGE_COUNT] = {
     ICON_HOME, ICON_INSIGHTS, ICON_AUTO_AWESOME, ICON_EVENT, ICON_WB_SUNNY, ICON_MUSIC_NOTE,
     ICON_VIEW_IN_AR, ICON_GRID_VIEW, ICON_TIMER, ICON_SPORTS_ESPORTS, ICON_PUBLIC, ICON_COMMIT,
-    ICON_HUB, ICON_APPS,
+    ICON_HUB, ICON_APPS, ICON_HOUSE, ICON_DNS, ICON_TV,
 };
 
 void ui_rail_set_text(int page, const char *text)
@@ -769,6 +770,7 @@ static void tick_cb(lv_timer_t *t)
         g_pc_online = pc;
         shortcuts_set_online(pc);
         apps_set_online(pc);
+        if (pc && mirror_shown()) mirror_set_shown(true);   // a new companion asks again
         if (!pc) g_media.active = false;
         // Pages show "PC offline" hints, so redraw them on every change.
         media_refresh();
@@ -869,7 +871,7 @@ void ui_init(void)
     void (*creators[PAGE_COUNT])(lv_obj_t *) = {
         home_create, stats_create, claude_create, calendar_create, weather_page_create, media_create,
         printer_create, shortcuts_create, timer_page_create, games_page_create, page_none,
-        github_page_create, page_none, apps_create,
+        github_page_create, page_none, apps_create, ha_page_create, lab_page_create, mirror_page_create,
     };
     for (int i = 0; i < PAGE_COUNT; i++) {
         lv_obj_t *p = lv_obj_create(scr);
@@ -977,6 +979,16 @@ void ui_set_tiles(const hub_tile_t *tiles, int n)
 void ui_set_apps(const hub_tile_t *tiles, int n)
 {
     apps_refresh(tiles, n);
+}
+
+void ui_set_panel(const char *name, const hub_panel_tile_t *tiles, int n)
+{
+    panel_set(name, tiles, n);
+}
+
+void ui_set_mirror_frame(uint16_t w, uint16_t h, const uint8_t *rgb565)
+{
+    mirror_set_frame(w, h, rgb565);
 }
 
 void ui_set_app_logo(int i, uint16_t w, uint16_t h, const uint8_t *px)

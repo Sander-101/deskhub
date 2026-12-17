@@ -90,7 +90,7 @@ void ui_send_server(const char *cmd, int value);
 void ui_show_page(int page);
 
 enum { PAGE_HOME, PAGE_STATS, PAGE_CLAUDE, PAGE_CALENDAR, PAGE_WEATHER, PAGE_MEDIA, PAGE_PRINTER, PAGE_SHORTCUTS, PAGE_TIMER, PAGE_GAMES, PAGE_NETWORK,
-       PAGE_GITHUB, PAGE_MAP, PAGE_APPS, PAGE_COUNT };
+       PAGE_GITHUB, PAGE_MAP, PAGE_APPS, PAGE_HA, PAGE_LAB, PAGE_MIRROR, PAGE_COUNT };
 
 // Pages shown in the rail (bit per PAGE_*). Home is always on.
 extern uint32_t g_pages_mask;
@@ -150,6 +150,13 @@ void shortcuts_refresh(const hub_tile_t *tiles, int n);
 void shortcuts_set_online(bool online);
 void apps_create(lv_obj_t *page);
 void claude_set_view(int v);
+void ha_page_create(lv_obj_t *page);
+void lab_page_create(lv_obj_t *page);
+void panel_set(const char *name, const hub_panel_tile_t *tiles, int n);
+void mirror_page_create(lv_obj_t *page);
+void mirror_set_frame(uint16_t w, uint16_t h, const uint8_t *px);
+void mirror_set_shown(bool shown);
+bool mirror_shown(void);
 void claude_set_map_enabled(bool on);
 void apps_refresh(const hub_tile_t *tiles, int n);
 void apps_set_logo(int i, uint16_t w, uint16_t h, const uint8_t *px);

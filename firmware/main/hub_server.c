@@ -200,6 +200,30 @@ static void on_apps(const cJSON *m)
     display_unlock();
 }
 
+// Home Assistant / Lab tiles, see ui_panel.c.
+static void on_panel(const cJSON *m)
+{
+    static hub_panel_tile_t tiles[HUB_MAX_PANEL];
+    char name[8];
+    copy_str(name, sizeof(name), m, "page");
+    int n = 0;
+    const cJSON *it;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "tiles")) {
+        if (n >= HUB_MAX_PANEL) break;
+        hub_panel_tile_t *t = &tiles[n++];
+        memset(t, 0, sizeof(*t));
+        copy_str(t->label, sizeof(t->label), it, "label");
+        copy_str(t->value, sizeof(t->value), it, "value");
+        copy_str(t->icon, sizeof(t->icon), it, "icon");
+        t->color = get_color(it, "color", 0xffb224);
+        t->on = get_bool(it, "on");
+        t->tap = get_bool(it, "tap");
+    }
+    display_lock();
+    ui_set_panel(name, tiles, n);
+    display_unlock();
+}
+
 static void on_claude(const cJSON *m)
 {
     static hub_claude_t c;
@@ -318,7 +342,7 @@ static void on_printer(const cJSON *m)
 static void on_layout(const cJSON *m)
 {
     static const char *names[] = {"home", "stats", "ai", "calendar", "weather", "media", "printer", "shortcuts", "timer", "games", "network",
-                                  "github", "map", "apps"};
+                                  "github", "map", "apps", "ha", "lab", "mirror"};
     uint32_t mask = 1; // Home is always shown
     uint8_t order[32];
     int n = 0;
@@ -679,6 +703,7 @@ static void on_text(int fd, char *text)
         else if (strcmp(type, "github") == 0) on_github(m);
         else if (strcmp(type, "map") == 0) on_map(m);
         else if (strcmp(type, "apps") == 0) on_apps(m);
+        else if (strcmp(type, "panel") == 0) on_panel(m);
         else if (strcmp(type, "ping") == 0) { /* keeps the link marked online */ }
         else ESP_LOGD(TAG, "unknown type %s", type);
     }
@@ -724,6 +749,17 @@ static void on_app_logo(const uint8_t *buf, size_t len)
 
 static void on_binary(const uint8_t *buf, size_t len)
 {
+    // Living-room panel: "MIR1" | u16 w | u16 h | w*h RGB565 LE.
+    if (len >= 8 && memcmp(buf, "MIR1", 4) == 0) {
+        uint16_t w = buf[4] | buf[5] << 8, h = buf[6] | buf[7] << 8;
+        if (w && h && w <= 128 && h <= 64 && len == 8 + (size_t)w * h * 2) {
+            s_last_rx_ms = now_ms();
+            display_lock();
+            ui_set_mirror_frame(w, h, buf + 8);
+            display_unlock();
+        }
+        return;
+    }
     if (len >= 4 && memcmp(buf, "APP1", 4) == 0) {
         on_app_logo(buf, len);
         return;

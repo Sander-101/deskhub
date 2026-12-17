@@ -18,6 +18,7 @@ import websockets
 
 from . import audio_state
 from .apps import apps_message, load_apps, logo_frames
+from .lab import HomeAssistant, Lab, Mirror
 from .antigravity_usage import AntigravityUsage, antigravity_installed
 from .calendar_feed import fetch_events
 from .claude_alerts import ClaudeAlerts
@@ -160,6 +161,10 @@ class Companion:
         self.tiles = load_tiles(cfg)
         self.apps = load_apps(cfg)
         self.app_frames = None   # logos, read once on the first connect
+        self.ha = HomeAssistant(cfg)
+        self.lab = Lab(cfg)
+        self.mirror = Mirror(cfg)
+        self.mirror_on = False   # the board's Mirror page is open
         self.tiles_loop_on = False
         # Core Audio calls need COM, so they run on one dedicated thread.
         self.audio_pool = ThreadPoolExecutor(1, thread_name_prefix="audio", initializer=audio_state.com_thread)
@@ -437,6 +442,41 @@ class Companion:
                 log.warning("github poll failed: %s", e)
             await asyncio.sleep(GITHUB_TICK_S)
 
+    async def panel_loop(self, source, every: float, name: str):
+        """Home Assistant or Lab tiles: poll, send when they change."""
+        source.wake = asyncio.Event()
+        while True:
+            try:
+                msg = await asyncio.to_thread(source.poll)
+                if msg:
+                    await self.send(msg)
+            except Exception as e:
+                log.warning("%s poll failed: %s", name, e)
+            try:
+                await asyncio.wait_for(source.wake.wait(), every)
+            except asyncio.TimeoutError:
+                pass
+            source.wake.clear()
+
+    async def mirror_loop(self):
+        """While the board shows the Mirror page, forward the LED panel's frames."""
+        failing = False
+        while True:
+            if not self.mirror_on or self.ws is None:
+                await asyncio.sleep(0.5)
+                continue
+            try:
+                frame = await asyncio.to_thread(self.mirror.frame)
+                if frame:
+                    await self.send(frame)
+                failing = False
+            except Exception as e:
+                if not failing:
+                    log.info("mirror: %s", e)
+                failing = True
+                await asyncio.sleep(2)
+            await asyncio.sleep(0.1)
+
     async def speedtest(self):
         """Run a speed test now (at most one at a time, one per two minutes)."""
         now = time.monotonic()
@@ -561,6 +601,16 @@ class Companion:
             asyncio.create_task(self.speedtest())
         elif kind == "steam_launch" and self.steam:
             await asyncio.to_thread(self.steam.launch, int(msg.get("appid", 0)))
+        elif kind == "panel_tap" and msg.get("page") == "ha":
+            try:
+                await asyncio.to_thread(self.ha.tap, int(msg.get("id", -1)))
+                if getattr(self.ha, "wake", None):
+                    self.ha.wake.set()
+            except Exception as e:
+                log.warning("home assistant tap failed: %s", e)
+        elif kind == "mirror":
+            self.mirror_on = bool(msg.get("on"))
+            self.mirror.forget()
         elif kind == "app":
             i = int(msg.get("id", -1))
             if 0 <= i < len(self.apps):
@@ -605,6 +655,9 @@ class Companion:
             await self.send(home_message(self.cfg))
             await self.send(hub_view(self.tiles))
             await self.send(apps_message(self.apps))
+            for panel in (self.ha, self.lab):
+                if panel.msg:
+                    await self.send(panel.msg)
             if self.apps:
                 if self.app_frames is None:
                     self.app_frames = await asyncio.to_thread(logo_frames, self.apps)
@@ -670,6 +723,12 @@ class Companion:
             asyncio.create_task(self.steam_loop())
         if self.github:
             asyncio.create_task(self.github_loop())
+        if self.ha.enabled:
+            asyncio.create_task(self.panel_loop(self.ha, 3, "home assistant"))
+        if self.lab.enabled:
+            asyncio.create_task(self.panel_loop(self.lab, 60, "lab"))
+        if self.mirror.enabled:
+            asyncio.create_task(self.mirror_loop())
         if self.net:
             self._start_net()
         delay = 2
