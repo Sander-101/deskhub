@@ -15,6 +15,7 @@
 #define THUMB_H 60
 #define PORT_W 96
 #define PORT_H 144
+#define GAMES (HUB_STEAM_RECENT - 1)   // recent games shown; the last slot is the Steam tile
 // The header shows smaller above the bottom dock, so the recent covers keep their size.
 #define IMG_W (UI_COMPACT ? 218 : HDR_W)
 #define IMG_H (UI_COMPACT ? 102 : HDR_H)
@@ -229,25 +230,8 @@ void games_page_create(lv_obj_t *page)
     lv_obj_t *cap = ui_caption(bot, "RECENT  " "•" "  TAP TO PLAY");
     lv_obj_set_pos(cap, 0, 0);
 
-    // Opens the Steam window on the PC (the library), not a game.
-    lv_obj_t *sb = lv_button_create(bot);
-    lv_obj_remove_style_all(sb);
-    lv_obj_set_size(sb, 104, 34);
-    lv_obj_align(sb, LV_ALIGN_TOP_RIGHT, 0, -9);
-    lv_obj_set_style_radius(sb, 17, 0);
-    lv_obj_set_style_bg_color(sb, lv_color_hex(0x1b2838), 0);   // Steam's navy
-    lv_obj_set_style_bg_color(sb, lv_color_hex(0x2a475e), LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(sb, LV_OPA_COVER, 0);
-    lv_obj_set_ext_click_area(sb, 8);
-    lv_obj_remove_flag(sb, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *logo = lv_image_create(sb);
-    lv_image_set_src(logo, &img_steam);
-    lv_obj_align(logo, LV_ALIGN_LEFT_MID, 5, 0);
-    lv_obj_t *st = ui_label(sb, g_font_16, COL_TEXT, "Steam");
-    lv_obj_align(st, LV_ALIGN_LEFT_MID, 40, 0);
-    lv_obj_add_event_cb(sb, steam_cb, LV_EVENT_CLICKED, NULL);
     const int step = (CONTENT_W - 32 - PORT_W) / (HUB_STEAM_RECENT - 1);
-    for (int i = 0; i < HUB_STEAM_RECENT; i++) {
+    for (int i = 0; i < GAMES; i++) {
         lv_obj_t *b = lv_button_create(bot);
         lv_obj_remove_style_all(b);
         lv_obj_set_size(b, step - 8, PORT_H + 26);
@@ -292,6 +276,35 @@ void games_page_create(lv_obj_t *page)
         s_tile_ph[i] = ph;
         s_tile_name[i] = name;
     }
+    // The last slot opens the Steam window on the PC (the library), not a game.
+    lv_obj_t *sb = lv_button_create(bot);
+    lv_obj_remove_style_all(sb);
+    lv_obj_set_size(sb, step - 8, PORT_H + 26);
+    lv_obj_set_pos(sb, GAMES * step - (step - 8 - PORT_W) / 2, 24);
+    lv_obj_set_style_transform_scale(sb, 240, LV_STATE_PRESSED);
+    lv_obj_set_style_transform_pivot_x(sb, (step - 8) / 2, 0);
+    lv_obj_set_style_transform_pivot_y(sb, PORT_H / 2, 0);
+    lv_obj_add_event_cb(sb, steam_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *face = lv_obj_create(sb);
+    lv_obj_remove_style_all(face);
+    lv_obj_remove_flag(face, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(face, PORT_W, PORT_H);
+    lv_obj_align(face, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_set_style_radius(face, 10, 0);
+    lv_obj_set_style_bg_color(face, lv_color_hex(0x2a475e), 0);   // Steam's blues
+    lv_obj_set_style_bg_grad_color(face, lv_color_hex(0x171a21), 0);
+    lv_obj_set_style_bg_grad_dir(face, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(face, LV_OPA_COVER, 0);
+    lv_obj_t *logo = lv_image_create(face);
+    lv_image_set_src(logo, &img_steam);
+    lv_obj_align(logo, LV_ALIGN_CENTER, 0, -10);
+    lv_obj_t *lib = ui_label(face, g_font_14, 0xc7d5e0, "Library");
+    lv_obj_align(lib, LV_ALIGN_BOTTOM_MID, 0, -10);
+    lv_obj_t *sn = ui_label(sb, g_font_14, COL_TEXT, "Steam");
+    lv_obj_set_size(sn, step - 8, 18);   // same line as the game names
+    lv_obj_set_style_text_align(sn, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(sn, LV_ALIGN_BOTTOM_MID, 0, 0);
+
     s_recent_empty = ui_label(bot, g_font_16, COL_DIM, "");
     lv_obj_align(s_recent_empty, LV_ALIGN_CENTER, 0, 10);
     games_refresh();
@@ -335,7 +348,7 @@ void games_refresh(void)
     if (s->friend_count) lv_obj_remove_flag(s_fr_cap, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(s_fr_cap, LV_OBJ_FLAG_HIDDEN);
 
-    for (int i = 0; i < HUB_STEAM_RECENT; i++) {
+    for (int i = 0; i < GAMES; i++) {
         bool on = i < s->recent_count;
         if (!on) {
             lv_obj_add_flag(s_tile[i], LV_OBJ_FLAG_HIDDEN);
