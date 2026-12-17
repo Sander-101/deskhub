@@ -100,5 +100,8 @@ def hidden_python() -> pathlib.Path:
     """A program that runs `-m module` without a console window: pythonw.exe, or deskhub.exe."""
     if FROZEN:
         return app_dir() / "deskhub.exe"
+    if sys.platform != "win32":   # no console windows to hide: the venv's own python
+        venv = SOURCE_ROOT / ".venv" / "bin" / "python"
+        return venv if venv.is_file() else pathlib.Path(sys.executable)
     here = pathlib.Path(sys.executable).with_name("pythonw.exe")
     return here if here.is_file() else SOURCE_ROOT / ".venv" / "Scripts" / "pythonw.exe"

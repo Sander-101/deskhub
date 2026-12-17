@@ -178,10 +178,30 @@ reg[1] = 0
 # ---- launch ----------------------------------------------------------------------
 started = []
 os.startfile = lambda uri: started.append(uri)
+st.open_url = lambda uri: started.append(uri)
 s.snapshot()
 check(s.launch(999999) is False and not started, "unknown appid refused")
 check(s.launch(recent_ids[0]) is True and started == [f"steam://rungameid/{recent_ids[0]}"], f"launch ok: {started}")
 check(s.launch(228980) is False, "redistributable refused")
+
+# ---- Linux: ~/.steam/registry.vdf and the reaper launcher ------------------------
+lin = tmp / "linuxhome"
+(lin / ".local/share/Steam/steamapps").mkdir(parents=True)
+(lin / ".steam").mkdir()
+(lin / ".steam/steam").symlink_to(lin / ".local/share/Steam")
+check(st.read_linux_registry([lin], procs=[]) == (str((lin / ".local/share/Steam").resolve()), 0), "linux: steam found, idle")
+(lin / ".steam/registry.vdf").write_text('"Registry" { "HKCU" { "Software" { "Valve" { "Steam" {'
+                                         ' "RunningAppID" "620" } } } } }')
+check(st.read_linux_registry([lin], procs=[])[1] == 620, "linux: RunningAppID from registry.vdf")
+(lin / ".steam/registry.vdf").write_text('"Registry" { "HKCU" { "Software" { "Valve" { "Steam" {'
+                                         ' "RunningAppID" "0" } } } } }')
+reaper = [{"name": "reaper", "cmdline": ["/x/reaper", "SteamLaunch", "AppId=1091500", "--", "/x/game"]}]
+check(st.read_linux_registry([lin], procs=reaper)[1] == 1091500, "linux: running game from the reaper")
+check(st.reaper_appid([{"cmdline": ["reaper", "AppId=5"]}]) == 0, "reaper without SteamLaunch is ignored")
+check(st.read_linux_registry([tmp / "nobody"], procs=reaper) == (None, 0), "linux: no steam")
+flat = tmp / "flatpak"
+(flat / ".local/share/Steam/steamapps").mkdir(parents=True)
+check(st.linux_steam_root([tmp / "nobody", flat]) == (flat / ".local/share/Steam").resolve(), "linux: flatpak steam")
 
 import shutil  # noqa: E402
 shutil.rmtree(tmp, ignore_errors=True)

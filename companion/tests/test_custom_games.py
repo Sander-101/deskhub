@@ -130,6 +130,7 @@ check(p and p["name"] == "Any window", f"title alone matches any program: {p}")
 # Launching: only listed games, and only those with a launch target.
 opened = []
 cg.os.startfile = lambda t: opened.append(t)
+cg.open_target = lambda t: opened.append(t)
 check(s.launch(dol) is False, "game without launch refused")
 check(s.launch(cg.game_id("unknown")) is False, "unknown id refused")
 check(s.launch(mc) is True and opened == ["minecraft://"], f"launch opens the target: {opened}")

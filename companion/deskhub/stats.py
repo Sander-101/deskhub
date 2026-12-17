@@ -1,6 +1,9 @@
 """CPU, RAM, GPU (NVIDIA via NVML), network and disk usage."""
 import logging
 import os
+import pathlib
+import re
+import sys
 import time
 
 import psutil
@@ -10,6 +13,24 @@ from .text import ascii_fold
 log = logging.getLogger(__name__)
 
 
+def _linux_cpu_name(cpuinfo: str) -> str:
+    """The "model name" line of /proc/cpuinfo."""
+    for line in cpuinfo.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() == "model name":
+            return value.strip()
+    return ""
+
+
+def clean_cpu_name(name: str) -> str:
+    for junk in ("(R)", "(TM)", "CPU", "Processor"):
+        name = name.replace(junk, "")
+    name = name.split("@")[0]
+    # "AMD Ryzen 7 7800X3D 8-Core" -> "AMD Ryzen 7 7800X3D"
+    name = re.sub(r"\b\d+-Core\b", "", name)
+    return ascii_fold(" ".join(name.split()), 40)
+
+
 def _cpu_name() -> str:
     try:
         import winreg
@@ -17,14 +38,20 @@ def _cpu_name() -> str:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
                             r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
             name = winreg.QueryValueEx(k, "ProcessorNameString")[0]
+    except ImportError:  # not Windows
+        try:
+            name = _linux_cpu_name(pathlib.Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            name = ""
+        if not name:
+            import platform
+
+            name = platform.processor()
     except OSError:
         import platform
 
         name = platform.processor()
-    for junk in ("(R)", "(TM)", "CPU", "Processor"):
-        name = name.replace(junk, "")
-    name = name.split("@")[0]
-    return ascii_fold(name, 40)
+    return clean_cpu_name(name)
 
 
 class Stats:
@@ -33,7 +60,7 @@ class Stats:
         self._net = psutil.net_io_counters()
         self._t = time.monotonic()
         self._cpu_name = _cpu_name()
-        self._drive = os.environ.get("SystemDrive", "C:") + "\\"
+        self._drive = os.environ.get("SystemDrive", "C:") + "\\" if sys.platform == "win32" else "/"
         self._gpu = None
         self._gpu_name = ""
         try:

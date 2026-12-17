@@ -38,7 +38,9 @@ class POWERBROADCAST_SETTING(ctypes.Structure):
 
 
 LRESULT = ctypes.c_ssize_t
-WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
+# WINFUNCTYPE exists only on Windows; elsewhere the window code never runs, but the
+# names stay importable (tray.py reuses them).
+WNDPROC = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
 
 
 class WNDCLASSW(ctypes.Structure):
@@ -69,6 +71,10 @@ class PowerWatch:
         self._proc = WNDPROC(self._wndproc)  # kept referenced for the window's lifetime
 
     def start(self) -> bool:
+        if sys.platform.startswith("linux"):
+            from .linux_power import watch
+
+            return watch(self._set)
         if sys.platform != "win32":
             return False
         threading.Thread(target=self._run, name="pc-power", daemon=True).start()

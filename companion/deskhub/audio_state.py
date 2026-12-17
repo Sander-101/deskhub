@@ -1,4 +1,6 @@
-"""Windows speaker and microphone mute, read (and set) through Core Audio.
+"""Speaker and microphone mute, read (and set) through Windows' Core Audio.
+
+On Linux the same calls go to wpctl / pactl instead (linux_desktop.py).
 
 Standard library only: plain ctypes calls into the COM interfaces
 IMMDeviceEnumerator -> IMMDevice -> IAudioEndpointVolume, so no extra package
@@ -67,6 +69,10 @@ def _endpoint_volume(flow: int) -> ctypes.c_void_p:
 def is_muted(flow: int) -> bool | None:
     """Mute state of the default speaker (E_RENDER) or microphone (E_CAPTURE).
     None when there is no such device."""
+    if sys.platform.startswith("linux"):
+        from . import linux_desktop as ld
+
+        return ld.is_muted(ld.SOURCE if flow == E_CAPTURE else ld.SINK)
     if sys.platform != "win32":
         return None
     try:
@@ -82,6 +88,10 @@ def is_muted(flow: int) -> bool | None:
 
 
 def set_muted(flow: int, muted: bool) -> bool:
+    if sys.platform.startswith("linux"):
+        from . import linux_desktop as ld
+
+        return ld.set_muted(ld.SOURCE if flow == E_CAPTURE else ld.SINK, muted)
     if sys.platform != "win32":
         return False
     try:

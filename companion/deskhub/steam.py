@@ -10,6 +10,7 @@ import logging
 import os
 import pathlib
 import struct
+import sys
 import time
 
 import httpx
@@ -125,8 +126,65 @@ def _int(v, default=0) -> int:
 
 # ---- Windows registry / install detection ------------------------------------
 
+def _linux_homes() -> list[pathlib.Path]:
+    """Where Steam keeps ~/.steam: natively, or inside its Flatpak."""
+    home = pathlib.Path.home()
+    return [home, home / ".var/app/com.valvesoftware.Steam"]
+
+
+def linux_steam_root(homes: list[pathlib.Path] | None = None) -> pathlib.Path | None:
+    """The Steam folder on Linux (the one holding steamapps/ and userdata/)."""
+    for h in homes or _linux_homes():
+        for cand in (h / ".steam/steam", h / ".steam/root", h / ".local/share/Steam"):
+            if (cand / "steamapps").is_dir():
+                return cand.resolve()
+    return None
+
+
+def reaper_appid(procs=None) -> int:
+    """The game Steam started, from its launcher: `reaper SteamLaunch AppId=<id> -- ...`."""
+    if procs is None:
+        import psutil
+
+        procs = (p.info for p in psutil.process_iter(["name", "cmdline"]) if p.info.get("name") == "reaper")
+    for info in procs:
+        cmd = info.get("cmdline") or []
+        if "SteamLaunch" not in cmd:
+            continue
+        for arg in cmd:
+            if arg.startswith("AppId="):
+                appid = _int(arg[6:])
+                if appid:
+                    return appid
+    return 0
+
+
+def read_linux_registry(homes: list[pathlib.Path] | None = None, procs=None) -> tuple[str | None, int]:
+    """Linux Steam keeps its "registry" in ~/.steam/registry.vdf. RunningAppID there can
+    lag behind, so the launcher process is asked too."""
+    root = linux_steam_root(homes)
+    if root is None:
+        return None, 0
+    running = 0
+    for h in homes or _linux_homes():
+        try:
+            reg = parse_vdf((h / ".steam/registry.vdf").read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        running = _int(_get(reg, "Registry", "HKCU", "Software", "Valve", "Steam").get("RunningAppID"))
+        break
+    if not running:
+        try:
+            running = reaper_appid(procs)
+        except Exception as e:
+            log.debug("steam: can't look for a running game: %s", e)
+    return str(root), running
+
+
 def read_registry() -> tuple[str | None, int]:
     """(SteamPath, RunningAppID) from HKCU; (None, 0) when Steam isn't installed."""
+    if sys.platform.startswith("linux"):
+        return read_linux_registry()
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
@@ -141,6 +199,17 @@ def read_registry() -> tuple[str | None, int]:
         return path, running
     except (ImportError, OSError):
         return None, 0
+
+
+def open_url(url: str):
+    """Hand a steam:// link to Steam."""
+    if sys.platform.startswith("linux"):
+        import subprocess
+
+        subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    else:
+        os.startfile(url)
 
 
 def steam_installed() -> bool:
@@ -495,5 +564,5 @@ class Steam:
         if is_custom(appid):
             return bool(self.custom) and self.custom.launch(appid)
         log.info("launching Steam game %s", appid)
-        os.startfile(f"steam://rungameid/{appid}")
+        open_url(f"steam://rungameid/{appid}")
         return True

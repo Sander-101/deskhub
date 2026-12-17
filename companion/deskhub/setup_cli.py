@@ -963,8 +963,9 @@ def find_idf() -> pathlib.Path | None:
     candidates += sorted(pathlib.Path("C:/Espressif/frameworks").glob("esp-idf*"), reverse=True)
     # Espressif's newer installer (EIM) uses C:/esp/v5.5/esp-idf.
     candidates += sorted(pathlib.Path("C:/esp").glob("v*/esp-idf"), reverse=True)
+    script = "export.ps1" if sys.platform == "win32" else "export.sh"
     for c in candidates:
-        if c and (pathlib.Path(c) / "export.ps1").is_file():
+        if c and (pathlib.Path(c) / script).is_file():
             return pathlib.Path(c)
     return None
 
@@ -1003,7 +1004,8 @@ def step_flash(firmware: pathlib.Path, config_path: pathlib.Path, board_token: s
     from .flash_cli import install
 
     install(firmware, config_path, token=board_token,
-            ask_port=lambda: ask("Board's COM port (Device Manager > Ports)", ""))
+            ask_port=lambda: ask("Board's COM port (Device Manager > Ports)" if sys.platform == "win32"
+                                 else "Board's serial port (usually /dev/ttyACM0)", ""))
 
 
 # One part of setup on its own: `uv run deskhub-setup <topic>`.
@@ -1029,7 +1031,7 @@ TOPICS = {
                   ["claude", "codex", "antigravity"]),
     "alerts":    ("waiting alerts only", []),
     "flash":     ("build the firmware and install it on the board", []),
-    "startup":   ("start the companion with Windows", []),
+    "startup":   ("start the companion with Windows (Linux: a systemd user service)", []),
 }
 FIRMWARE_TOPICS = {"wifi", "weather", "clock"}
 
@@ -1155,13 +1157,18 @@ def main():
 
 
 def step_startup(config_path: pathlib.Path):
-    heading("Start with Windows")
     from . import install_startup as startup
 
+    if startup.LINUX:
+        heading("Start with your desktop")
+        print("The companion can start by itself each time you log in, as a systemd user service\n"
+              f"(its log: journalctl --user -u {startup.LINK_NAME}).")
+    else:
+        heading("Start with Windows")
+        print("The companion can start by itself, hidden, each time you sign in to Windows\n"
+              "(its log goes to ~/.deskhub/companion.log).")
     was = startup.installed()
-    print("The companion can start by itself, hidden, each time you sign in to Windows\n"
-          "(its log goes to ~/.deskhub/companion.log).")
-    if yes("Start the companion with Windows", True):
+    if yes("Start the companion with your desktop" if startup.LINUX else "Start the companion with Windows", True):
         try:
             startup.install(config_path)
             print(f"Done. It starts at your next sign-in. Undo with: {startup.command()} --remove")
@@ -1169,7 +1176,7 @@ def step_startup(config_path: pathlib.Path):
             print(f"Couldn't add the login shortcut ({e}). Try: {startup.command()}")
     elif was:
         startup.remove()
-        print("Removed: it no longer starts with Windows.")
+        print("Removed: it no longer starts with " + ("your desktop." if startup.LINUX else "Windows."))
 
 
 if __name__ == "__main__":

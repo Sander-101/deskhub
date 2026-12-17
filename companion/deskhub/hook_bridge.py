@@ -105,7 +105,8 @@ def record(event: str, data: dict):
     rec = {
         "state": state,
         "cwd": cwd,
-        "project": os.path.basename(cwd.rstrip("/\\")),
+        # Either slash, so a Windows path names its folder on any OS.
+        "project": os.path.basename(cwd.replace("\\", "/").rstrip("/")),
         "message": message,
         "updated": int(time.time()),
         "pids": ancestors(),

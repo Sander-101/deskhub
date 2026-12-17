@@ -67,8 +67,13 @@ s.main()
 out = (fw / "sdkconfig").read_text()
 _lnk = root / "Startup" / startup.LINK_NAME
 check(_lnk.is_file() and _lnk.stat().st_size > 0, "login shortcut created")
-check(b"pythonw" in _lnk.read_bytes().lower() or "pythonw".encode("utf-16-le") in _lnk.read_bytes().lower(),
-      "shortcut runs pythonw")
+if startup.LINUX:
+    _unit = _lnk.read_text()
+    check("-m deskhub --config" in _unit and str(conf.resolve()) in _unit and "graphical-session.target" in _unit,
+          f"systemd unit runs the companion: {_unit}")
+else:
+    check(b"pythonw" in _lnk.read_bytes().lower() or "pythonw".encode("utf-16-le") in _lnk.read_bytes().lower(),
+          "shortcut runs pythonw")
 answers = iter(["n"])
 s.step_startup(conf)
 check(not _lnk.exists(), "login shortcut removed")

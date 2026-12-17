@@ -73,6 +73,7 @@ Home is a 5 × 3 grid you arrange yourself, with widgets in the sizes you choose
 - A [Waveshare ESP32-S3-Touch-LCD-4.3B](https://www.waveshare.com/esp32-s3-touch-lcd-4.3b.htm). This is the **B** model (800 × 480, capacitive touch). Other boards have different wiring and won't work without changes.
 - A USB-C **data** cable. Some cables only carry power.
 - A Windows 10/11 PC on the same network. NVIDIA GPU stats need an NVIDIA driver; everything else works on any PC.
+  **Linux** works too (written for Arch/CachyOS, KDE Plasma and PipeWire): see [LINUX.md](LINUX.md).
 - A **2.4 GHz** Wi-Fi network. The ESP32-S3 can't join 5 GHz networks.
 
 ## Setup

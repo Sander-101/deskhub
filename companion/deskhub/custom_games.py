@@ -214,11 +214,21 @@ class CustomGames:
         target = os.path.expandvars(os.path.expanduser(g["launch"]))
         log.info("launching custom game %r: %s", g["name"], target)
         if "://" in target or os.path.exists(target):
-            os.startfile(target)
+            open_target(target)
         else:
             flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
             subprocess.Popen(target, shell=True, creationflags=flags)
         return True
+
+
+def open_target(target: str):
+    """A link or file in its usual program."""
+    if sys.platform.startswith("linux"):
+        from .linux_desktop import open_path
+
+        open_path(target)
+    else:
+        os.startfile(target)
 
 
 def _running_processes(wanted: set[str]):

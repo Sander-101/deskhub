@@ -30,6 +30,11 @@ def run_idf(firmware: pathlib.Path, command: str) -> bool:
         print("ESP-IDF not found (looked in IDF_PATH, ~/esp, C:/Espressif/frameworks and C:/esp).\n"
               "Install ESP-IDF 5.5, or build and flash by hand (see the README).")
         return False
+    if sys.platform != "win32":
+        # export.sh sets up ESP-IDF's tools and Python; paths travel in the environment.
+        env_vars = {**os.environ, "DH_IDF": str(idf), "DH_FIRMWARE": str(firmware)}
+        script = f'. "$DH_IDF/export.sh" >/dev/null && cd "$DH_FIRMWARE" && idf.py {command}'
+        return subprocess.run(["bash", "-c", script], env=env_vars).returncode == 0
     env = find_idf_python_env(idf)
     if env:
         # Run ESP-IDF with the Python it was installed with. export.ps1 looks for a

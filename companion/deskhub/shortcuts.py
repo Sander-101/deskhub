@@ -95,8 +95,19 @@ def parse_combo(combo: str, Key) -> list:
     return keys
 
 
+LINUX = sys.platform.startswith("linux")
+
+
 def combo_problem(combo: str) -> str | None:
     """Why a key combination can't be pressed, or None when it's fine."""
+    if LINUX:
+        from .linux_desktop import parse_combo as linux_combo
+
+        try:
+            linux_combo(combo)
+        except ValueError as e:
+            return str(e)
+        return None
     _, Key = _keyboard()
     try:
         parse_combo(combo, Key)
@@ -106,6 +117,10 @@ def combo_problem(combo: str) -> str | None:
 
 
 def press_combo(combo: str):
+    if LINUX:
+        from .linux_desktop import press_combo as linux_press
+
+        return linux_press(combo)
     kb, Key = _keyboard()
     keys = parse_combo(combo, Key)
     for k in keys:
@@ -131,12 +146,25 @@ def run_tile(tile: dict, media=None):
         subprocess.Popen(target, shell=True, creationflags=flags)
     elif action == "open":
         path = os.path.expandvars(os.path.expanduser(target))
-        os.startfile(path)
+        if LINUX:
+            from .linux_desktop import open_path
+
+            open_path(path)
+        else:
+            os.startfile(path)
+    elif action == "volume" and LINUX:
+        from .linux_desktop import volume
+
+        volume(target)
     elif action == "volume":
         _tap({"up": "media_volume_up", "down": "media_volume_down",
               "mute": "media_volume_mute"}[target])
     elif action == "mic":
         raise RuntimeError("mic tiles run on the audio thread")  # see Companion.handle
+    elif action == "lock" and LINUX:
+        from .linux_desktop import lock
+
+        lock()
     elif action == "lock":
         ctypes.windll.user32.LockWorkStation()
     elif action == "media" and media is not None:

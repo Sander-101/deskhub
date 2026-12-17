@@ -1,8 +1,12 @@
-"""Now playing, from Windows' media sessions (Spotify, browsers/YouTube, etc.)."""
+"""Now playing, from Windows' media sessions (Spotify, browsers/YouTube, etc.).
+
+On Linux the same comes from MPRIS instead (mpris.py); see the end of this file.
+"""
 import datetime as dt
 import io
 import logging
 import struct
+import sys
 import zlib
 
 from PIL import Image
@@ -165,3 +169,7 @@ class Media:
         elif cmd == "seek":
             # Position is in 100 ns ticks.
             await s.try_change_playback_position_async(int(value) * 10_000_000)
+
+
+if SessionManager is None and sys.platform.startswith("linux"):
+    from .mpris import MprisMedia as Media  # noqa: E402,F811
