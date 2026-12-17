@@ -12,6 +12,7 @@ import asyncio
 import logging
 import pathlib
 import urllib.parse
+from urllib.request import url2pathname
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 
@@ -128,7 +129,7 @@ def read_art(url: str) -> bytes | None:
         return None
     parts = urllib.parse.urlsplit(url)
     if parts.scheme == "file":
-        path = pathlib.Path(urllib.parse.unquote(parts.path))
+        path = pathlib.Path(url2pathname(parts.path))   # also C:/ on Windows
         if path.is_file() and path.stat().st_size <= ART_MAX_BYTES:
             return path.read_bytes()
         return None
