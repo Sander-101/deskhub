@@ -62,6 +62,10 @@ _gh.get_token = lambda: ""   # never read the real credential store
 # ...and put the login shortcut in a temp "Startup" folder.
 import deskhub.install_startup as startup
 startup.startup_dir = lambda: root / "Startup"
+# The unit file lands in the temp folder, but systemctl acts on the unit by name:
+# a real "disable --now" stopped and disabled the user's running companion.
+systemctl_calls = []
+startup._systemctl = lambda *args: systemctl_calls.append(args) or True
 sys.argv = ["deskhub-setup", "--config", str(conf), "--firmware", str(fw)]
 s.main()
 out = (fw / "sdkconfig").read_text()
@@ -77,6 +81,9 @@ else:
 answers = iter(["n"])
 s.step_startup(conf)
 check(not _lnk.exists(), "login shortcut removed")
+if startup.LINUX:
+    check(("enable", startup.LINK_NAME) in systemctl_calls and ("disable", "--now", startup.LINK_NAME) in systemctl_calls,
+          f"systemctl asked to enable and disable: {systemctl_calls}")
 # The release has no uv: its hints name deskhub-cli.exe.
 check(startup.command(frozen=False) == "uv run deskhub-startup", "source hint uses uv")
 check(startup.command(frozen=True) == "deskhub-cli startup", "release hint uses deskhub-cli")
