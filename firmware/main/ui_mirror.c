@@ -16,14 +16,54 @@ static lv_image_dsc_t s_dsc;
 static uint16_t *s_big;          // the scaled frame, RGB565 (PSRAM)
 static size_t s_cap;
 static bool s_shown;
+static lv_obj_t *s_page, *s_full;   // s_full: black full-screen layer while zoomed
+
+// A tap on the picture fills the whole screen (rail and padding hidden); another
+// tap brings it back. The next frame is scaled to the new room.
+static void set_full(bool full);
+
+static void full_cb(lv_event_t *e)
+{
+    (void)e;
+    set_full(false);
+}
+
+static void set_full(bool full)
+{
+    if (full == (s_full != NULL)) return;
+    if (full) {
+        s_full = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(s_full);
+        lv_obj_set_size(s_full, LV_PCT(100), LV_PCT(100));
+        lv_obj_set_style_bg_color(s_full, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(s_full, LV_OPA_COVER, 0);
+        lv_obj_add_flag(s_full, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(s_full, full_cb, LV_EVENT_CLICKED, NULL);
+        lv_obj_set_parent(s_img, s_full);
+    } else {
+        lv_obj_set_parent(s_img, s_page);
+        lv_obj_delete_async(s_full);   // may be inside s_full's own click event
+        s_full = NULL;
+    }
+    lv_obj_center(s_img);
+}
+
+static void img_cb(lv_event_t *e)
+{
+    (void)e;
+    set_full(s_full == NULL);
+}
 
 void mirror_page_create(lv_obj_t *page)
 {
+    s_page = page;
     lv_obj_set_style_bg_color(page, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(page, LV_OPA_COVER, 0);
     s_img = lv_image_create(page);
     lv_obj_center(s_img);
     lv_obj_add_flag(s_img, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_img, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_img, img_cb, LV_EVENT_CLICKED, NULL);
     s_wait = ui_label(page, g_font_20, COL_DIM, "Waiting for the living-room panel");
     lv_obj_center(s_wait);
 }
@@ -33,7 +73,8 @@ void mirror_set_frame(uint16_t w, uint16_t h, const uint8_t *px)
 {
     if (!s_img || w == 0 || h == 0 || w > MAX_W || h > MAX_H) return;
     // The biggest whole-number scale that fits; whole numbers keep every LED square.
-    int k = CONTENT_W / w < CONTENT_H / h ? CONTENT_W / w : CONTENT_H / h;
+    int aw = s_full ? LV_HOR_RES : CONTENT_W, ah = s_full ? LV_VER_RES : CONTENT_H;
+    int k = aw / w < ah / h ? aw / w : ah / h;
     if (k < 1) k = 1;
     int bw = w * k, bh = h * k;
     size_t bytes = (size_t)bw * bh * 2;
@@ -62,6 +103,7 @@ void mirror_set_frame(uint16_t w, uint16_t h, const uint8_t *px)
     s_dsc.data_size = bytes;
     s_dsc.data = (const uint8_t *)s_big;
     lv_image_set_src(s_img, &s_dsc);
+    lv_obj_center(s_img);
     lv_obj_invalidate(s_img);
     lv_obj_remove_flag(s_img, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_wait, LV_OBJ_FLAG_HIDDEN);
@@ -71,6 +113,7 @@ void mirror_set_frame(uint16_t w, uint16_t h, const uint8_t *px)
 void mirror_set_shown(bool shown)
 {
     s_shown = shown;
+    if (!shown) set_full(false);
     hub_server_send(shown ? "{\"type\":\"mirror\",\"on\":true}" : "{\"type\":\"mirror\",\"on\":false}");
 }
 

@@ -116,6 +116,10 @@ class HomeAssistant:
                 tile["kmax"] = int(attrs.get("max_color_temp_kelvin") or 6500)
                 if attrs.get("color_temp_kelvin"):
                     tile["k"] = int(attrs["color_temp_kelvin"])
+        app = attrs.get("app_name") or ""
+        if domain == "media_player" and on and app:
+            # "com.github.damontecres.wholphin" -> "Wholphin"; "Spotify" stays.
+            tile["value"] = latin(app.rsplit(".", 1)[-1].replace("_", " ").title() if "." in app else app, 23)
         if conf.get("remote"):
             tile["detail"] = "tv"   # a tap opens the remote
         return tile
