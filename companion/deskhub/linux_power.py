@@ -5,7 +5,9 @@ Two D-Bus signals stand in for Windows' display-state notification:
 - the session's screen saver (org.freedesktop.ScreenSaver, and GNOME's own) says
   ActiveChanged(true) when the screen locks or blanks, and false when it comes back;
 - logind (org.freedesktop.login1) says PrepareForSleep(true) just before a suspend
-  and PrepareForSleep(false) after it.
+  and PrepareForSleep(false) after it; PrepareForShutdown(true) before a shutdown or
+  reboot, so the board goes dark with the PC instead of staying on. After a reboot
+  the companion's first message wakes it again.
 
 Each bus is watched on its own thread with jeepney, a pure-Python D-Bus client that
 keyring already installs on Linux.
@@ -65,5 +67,6 @@ def watch(on_change: Callable[[bool], None]) -> bool:
     threading.Thread(target=_listen, name="pc-power-session", daemon=True,
                      args=("SESSION", [(i, "ActiveChanged") for i in SCREENSAVER_INTERFACES], screensaver)).start()
     threading.Thread(target=_listen, name="pc-power-system", daemon=True,
-                     args=("SYSTEM", [("org.freedesktop.login1.Manager", "PrepareForSleep")], logind)).start()
+                     args=("SYSTEM", [("org.freedesktop.login1.Manager", "PrepareForSleep"),
+                                     ("org.freedesktop.login1.Manager", "PrepareForShutdown")], logind)).start()
     return True
