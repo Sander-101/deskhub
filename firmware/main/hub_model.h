@@ -66,8 +66,8 @@ typedef struct {
 // Lab page (ORBIIT): Proxmox nodes, every service, a few facts, the fullest storage.
 #define HUB_LAB_NODES 4
 #define HUB_LAB_SERVICES 36
-#define HUB_LAB_FACTS 4
-#define HUB_LAB_STORAGE 3
+#define HUB_LAB_FACTS 3
+#define HUB_LAB_STORAGE 4
 typedef struct {
     char name[16];
     char state[8];
@@ -99,6 +99,30 @@ typedef struct {
     hub_lab_storage_t storage[HUB_LAB_STORAGE];
     int storage_count;
 } hub_lab_t;
+
+// Stats page, Pi-hole view.
+#define HUB_PH_STATS 4
+#define HUB_PH_HIST 48
+#define HUB_PH_TOP 4
+typedef struct {
+    char label[24];
+    char value[16];
+    char sub[28];
+} hub_ph_stat_t;
+typedef struct {
+    char name[40];
+    char count[12];
+} hub_ph_top_t;
+typedef struct {
+    char blocking[12];      // enabled, disabled, failure, unknown
+    int timer;              // seconds until blocking comes back, 0 = none
+    hub_ph_stat_t stats[HUB_PH_STATS];
+    int stat_count;
+    uint16_t hist[HUB_PH_HIST][2];   // all queries, blocked; oldest first
+    int hist_count;
+    hub_ph_top_t blocked[HUB_PH_TOP], clients[HUB_PH_TOP];
+    int blocked_count, client_count;
+} hub_pihole_t;
 
 // GitHub page, Status view: open PRs and CI.
 #define HUB_DEV_STATS 3

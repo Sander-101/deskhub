@@ -51,15 +51,17 @@ static void make_gauge(lv_obj_t *page, int i)
     lv_obj_align(s_sub[i], LV_ALIGN_BOTTOM_MID, 0, 0);
 }
 
-static lv_obj_t *s_views[2], *s_switch, *s_seg[2];
+#define VIEWS 3
+static lv_obj_t *s_views[VIEWS], *s_switch, *s_seg[VIEWS];
 static int s_view;
+static bool s_has[VIEWS] = {true, false, false};   // PC always; Internet and Pi-hole when on
 
-// Show the PC view (0) or the Internet view (1).
+// Show the PC view (0), the Internet view (1) or the Pi-hole view (2).
 void stats_set_view(int v)
 {
     if (!s_views[0]) return;
     s_view = v;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < VIEWS; i++) {
         if (i == v) lv_obj_remove_flag(s_views[i], LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_views[i], LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_bg_opa(s_seg[i], i == v ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
@@ -67,13 +69,39 @@ void stats_set_view(int v)
     }
 }
 
+// Lay the shown segments side by side; no switcher at all with PC alone.
+static void layout_switch(void)
+{
+    int n = 0;
+    for (int i = 0; i < VIEWS; i++) {
+        if (s_has[i]) {
+            lv_obj_remove_flag(s_seg[i], LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_pos(s_seg[i], 4 + n * 128, 3);
+            n++;
+        } else {
+            lv_obj_add_flag(s_seg[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    lv_obj_set_width(s_switch, n * 128 + 8);
+    if (n > 1) lv_obj_remove_flag(s_switch, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_switch, LV_OBJ_FLAG_HIDDEN);
+    if (!s_has[s_view]) stats_set_view(0);
+}
+
 // The Internet view exists only while the "network" page is turned on.
 void stats_set_net_enabled(bool on)
 {
     if (!s_switch) return;
-    if (on) lv_obj_remove_flag(s_switch, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(s_switch, LV_OBJ_FLAG_HIDDEN);
-    if (!on && s_view) stats_set_view(0);
+    s_has[1] = on;
+    layout_switch();
+}
+
+// The Pi-hole view appears once the companion sends Pi-hole data.
+void stats_set_pihole_enabled(bool on)
+{
+    if (!s_switch || s_has[2] == on) return;
+    s_has[2] = on;
+    layout_switch();
 }
 
 static void seg_cb(lv_event_t *e)
@@ -104,8 +132,8 @@ void stats_create(lv_obj_t *page)
     lv_obj_set_style_border_color(s_switch, lv_color_hex(COL_BORDER), 0);
     lv_obj_set_style_border_width(s_switch, 1, 0);
     lv_obj_remove_flag(s_switch, LV_OBJ_FLAG_SCROLLABLE);
-    static const char *labels[2] = {"PC", "Internet"};
-    for (int i = 0; i < 2; i++) {
+    static const char *labels[VIEWS] = {"PC", "Internet", "Pi-hole"};
+    for (int i = 0; i < VIEWS; i++) {
         lv_obj_t *b = lv_button_create(s_switch);
         lv_obj_remove_style_all(b);
         lv_obj_set_size(b, 128, SWITCH_H - 8);
@@ -120,7 +148,9 @@ void stats_create(lv_obj_t *page)
     }
     s_views[0] = make_view(page);
     s_views[1] = make_view(page);
+    s_views[2] = make_view(page);
     net_page_create(s_views[1]);
+    pihole_view_create(s_views[2], VIEW_H);
     page = s_views[0];
 
     for (int i = 0; i < GAUGES; i++) make_gauge(page, i);

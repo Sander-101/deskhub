@@ -103,6 +103,29 @@ def test_ago():
     assert ago("2026-12-15T12:00:00Z", now) == "2d"
 
 
+def test_pihole_message():
+    from deskhub.lab import PiHole
+
+    lab = Lab({"lab": {"pihole": "http://ph"}})
+    data = {
+        "/api/stats/summary": {"queries": {"total": 1000, "blocked": 120, "percent_blocked": 12.0, "unique_domains": 50},
+                               "clients": {"active": 3, "total": 5}, "gravity": {"domains_being_blocked": 842681}},
+        "/api/dns/blocking": {"blocking": "disabled", "timer": 125.5},
+        "/api/history": {"history": [{"total": 10, "blocked": 1}] * 150},
+        "/api/stats/top_domains?blocked=true&count=4": {"domains": [{"domain": "ads.example", "count": 99}]},
+        "/api/stats/top_clients?count=4": {"clients": [{"name": "", "ip": "192.168.1.105", "count": 7},
+                                                       {"name": "lappar.lan", "ip": "192.168.1.127", "count": 5}]},
+    }
+    lab._pihole_get = lambda path: data[path]
+    ph = PiHole(lab, {"lab": {"names": {"192.168.1.105": "vaarikas"}}})
+    m = ph.poll()
+    assert m["blocking"] == "disabled" and m["timer"] == 125
+    assert len(m["hist"]) == 48 and m["hist"][-1] == [30, 3]
+    assert m["stats"][3]["v"] == "842,681" and m["stats"][2]["v"] == "12.0%"
+    assert [c["n"] for c in m["clients"]] == ["vaarikas", "lappar"]
+    assert ph.poll() is None   # unchanged
+
+
 if __name__ == "__main__":
     import sys
     import traceback

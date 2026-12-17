@@ -90,6 +90,11 @@ grid = [
 # [lab]
 # orbiit = "https://orbiit.home"
 # pihole = "http://192.168.1.10"
+# The Pi-hole also gets its own view on the Stats page (PC | Internet | Pi-hole):
+# Pi-hole's four boxes, the last 24 hours, top blocked domains and clients, and a
+# Pause 5 min button. Name the addresses Pi-hole can't name itself:
+# [lab.names]
+# "192.168.1.105" = "raspberry"
 #
 # Mirror page: frames from an LED panel's web address.
 # [mirror]

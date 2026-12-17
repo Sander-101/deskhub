@@ -242,6 +242,45 @@ static void dev_rows(const cJSON *arr, hub_dev_row_t *rows, int *n)
     }
 }
 
+static void ph_top(const cJSON *arr, hub_ph_top_t *top, int *n)
+{
+    const cJSON *it;
+    cJSON_ArrayForEach(it, arr) {
+        if (*n >= HUB_PH_TOP) break;
+        hub_ph_top_t *t = &top[(*n)++];
+        copy_str(t->name, sizeof(t->name), it, "n");
+        copy_str(t->count, sizeof(t->count), it, "c");
+    }
+}
+
+static void on_pihole(const cJSON *m)
+{
+    static hub_pihole_t d;
+    memset(&d, 0, sizeof(d));
+    copy_str(d.blocking, sizeof(d.blocking), m, "blocking");
+    d.timer = (int)get_num(m, "timer", 0);
+    const cJSON *it;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "stats")) {
+        if (d.stat_count >= HUB_PH_STATS) break;
+        hub_ph_stat_t *s = &d.stats[d.stat_count++];
+        copy_str(s->label, sizeof(s->label), it, "l");
+        copy_str(s->value, sizeof(s->value), it, "v");
+        copy_str(s->sub, sizeof(s->sub), it, "sub");
+    }
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "hist")) {
+        if (d.hist_count >= HUB_PH_HIST || !cJSON_IsArray(it) || cJSON_GetArraySize(it) < 2) continue;
+        double a = cJSON_GetArrayItem(it, 0)->valuedouble, b = cJSON_GetArrayItem(it, 1)->valuedouble;
+        d.hist[d.hist_count][0] = (uint16_t)(a < 0 ? 0 : a > 65535 ? 65535 : a);
+        d.hist[d.hist_count][1] = (uint16_t)(b < 0 ? 0 : b > 65535 ? 65535 : b);
+        d.hist_count++;
+    }
+    ph_top(cJSON_GetObjectItemCaseSensitive(m, "blocked"), d.blocked, &d.blocked_count);
+    ph_top(cJSON_GetObjectItemCaseSensitive(m, "clients"), d.clients, &d.client_count);
+    display_lock();
+    ui_set_pihole(&d);
+    display_unlock();
+}
+
 static void on_dev(const cJSON *m)
 {
     static hub_dev_t d;
@@ -784,6 +823,7 @@ static void on_text(int fd, char *text)
         else if (strcmp(type, "panel") == 0) on_panel(m);
         else if (strcmp(type, "lab") == 0) on_lab(m);
         else if (strcmp(type, "dev") == 0) on_dev(m);
+        else if (strcmp(type, "pihole") == 0) on_pihole(m);
         else if (strcmp(type, "ping") == 0) { /* keeps the link marked online */ }
         else ESP_LOGD(TAG, "unknown type %s", type);
     }

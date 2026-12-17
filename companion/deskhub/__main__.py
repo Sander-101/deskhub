@@ -163,6 +163,8 @@ class Companion:
         self.app_frames = None   # logos, read once on the first connect
         self.ha = HomeAssistant(cfg)
         self.lab = Lab(cfg)
+        from .lab import PiHole
+        self.pihole = PiHole(self.lab, cfg)
         from .dev import Dev
         self.dev = Dev(cfg)
         self.mirror = Mirror(cfg)
@@ -611,6 +613,12 @@ class Companion:
                     self.ha.wake.set()
             except Exception as e:
                 log.warning("home assistant tap failed: %s", e)
+        elif kind == "pihole":
+            try:
+                await asyncio.to_thread(self.pihole.command, str(msg.get("cmd", "")))
+                self.pihole.wake.set()
+            except Exception as e:
+                log.warning("Pi-hole %s failed: %s", msg.get("cmd"), e)
         elif kind in ("ha_set", "ha_key"):
             try:
                 i = int(msg.get("id", -1))
@@ -669,7 +677,7 @@ class Companion:
             await self.send(home_message(self.cfg))
             await self.send(hub_view(self.tiles))
             await self.send(apps_message(self.apps))
-            for panel in (self.ha, self.lab, self.dev):
+            for panel in (self.ha, self.lab, self.dev, self.pihole):
                 if panel.msg:
                     await self.send(panel.msg)
             if self.apps:
@@ -741,6 +749,8 @@ class Companion:
             asyncio.create_task(self.panel_loop(self.ha, 3, "home assistant"))
         if self.lab.enabled:
             asyncio.create_task(self.panel_loop(self.lab, 60, "lab"))
+        if self.pihole.enabled:
+            asyncio.create_task(self.panel_loop(self.pihole, 30, "pi-hole"))
         if self.dev.enabled:
             asyncio.create_task(self.panel_loop(self.dev, 120, "dev"))
         if self.mirror.enabled:

@@ -37,6 +37,9 @@
 #define ICON_SYNC               "\xEE\x98\xA7" /* e627 */
 #define ICON_SCHEDULE           "\xEE\xA2\xB5" /* e8b5 */
 #define ICON_RADIO_BUTTON_UNCHECKED"\xEE\xA0\xB6" /* e836 */
+#define ICON_PAN_TOOL           "\xEE\xA4\xA5" /* e925 */
+#define ICON_PIE_CHART          "\xEE\x9B\x84" /* e6c4 */
+#define ICON_LIST               "\xEE\xA2\x96" /* e896 */
 #define ICON_HOUSE              "\xEE\xA9\x84" /* ea44 */
 #define ICON_DNS                "\xEE\xA1\xB5" /* e875 */
 #define ICON_TV                 "\xEE\x8C\xB3" /* e333 */

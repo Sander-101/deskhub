@@ -60,6 +60,8 @@ async def run_briefly(c: Companion):
     c.ha, c.lab, c.mirror = HomeAssistant({}), Lab({}), Mirror({})
     from deskhub.dev import Dev
     c.dev = Dev({})
+    from deskhub.lab import PiHole
+    c.pihole = PiHole(c.lab, {})
     c.connected_once = False
     c.stats_loop = c.media_loop = c.calendar_loop = c.claude_loop = idle
     c.on_status = lambda connected, detail: said.append((connected, detail))

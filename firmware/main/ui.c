@@ -986,6 +986,12 @@ void ui_set_panel(const char *name, const hub_panel_tile_t *tiles, int n)
     panel_set(name, tiles, n);
 }
 
+void ui_set_pihole(const hub_pihole_t *d)
+{
+    stats_set_pihole_enabled(true);
+    pihole_refresh(d);
+}
+
 void ui_set_dev(const hub_dev_t *d)
 {
     dev_refresh(d);

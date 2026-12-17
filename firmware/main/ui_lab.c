@@ -119,7 +119,7 @@ void lab_page_create(lv_obj_t *page)
     }
 
     int rx = LEFT_W + GAP, rw = CONTENT_W - rx;
-    int fh = 28 + HUB_LAB_FACTS * 26 + 8;
+    int fh = 28 + HUB_LAB_FACTS * 26 + 22;   // caption, rows, card padding
     lv_obj_t *facts = ui_card(page);
     s_cards[1] = facts;
     lv_obj_set_size(facts, rw, fh);
@@ -141,11 +141,11 @@ void lab_page_create(lv_obj_t *page)
     lv_obj_set_pos(cap, 0, 0);
     for (int i = 0; i < HUB_LAB_STORAGE; i++) {
         s_st_name[i] = ui_label(st, g_font_14, COL_TEXT, "");
-        lv_obj_set_pos(s_st_name[i], 0, 26 + i * 30);
+        lv_obj_set_pos(s_st_name[i], 0, 26 + i * 28);
         s_st_pct[i] = ui_label(st, g_font_14, COL_MUTED, "");
-        lv_obj_align(s_st_pct[i], LV_ALIGN_TOP_RIGHT, 0, 26 + i * 30);
+        lv_obj_align(s_st_pct[i], LV_ALIGN_TOP_RIGHT, 0, 26 + i * 28);
         s_st_bar[i] = bar(st, rw - 32);
-        lv_obj_set_pos(s_st_bar[i], 0, 46 + i * 30);
+        lv_obj_set_pos(s_st_bar[i], 0, 46 + i * 28);
     }
     for (int i = 0; i < 3; i++) lv_obj_add_flag(s_cards[i], LV_OBJ_FLAG_HIDDEN);
 }

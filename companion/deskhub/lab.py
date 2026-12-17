@@ -264,7 +264,7 @@ class Lab:
             facts.append({"l": "Disks", "v": f"{self._stat(scr, 'PASSED')} healthy" if failed in ("", "0") else f"{failed} failing",
                           "state": "ok" if failed in ("", "0") else "down"})
         storage = sorted((h for h in (d.get("storage") or {}).get("items") or [] if h.get("aktiivne", True)),
-                         key=lambda h: -float(h.get("pct") or 0))[:3]
+                         key=lambda h: -float(h.get("pct") or 0))[:4]
         return {"type": "lab", "nodes": nodes[:4], "services": services, "summary": summary, "bad": bool(bad),
                 "facts": facts, "storage": [{"n": latin(f"{h.get('name')} · {h.get('node')}", 27), "pct": float(h.get("pct") or 0)}
                                             for h in storage]}
@@ -288,17 +288,6 @@ class Lab:
             return r.json()
         raise RuntimeError("Pi-hole: session refused")
 
-    def _pihole_fact(self) -> dict:
-        try:
-            q = self._pihole_get("/api/stats/summary").get("queries") or {}
-            blocking = self._pihole_get("/api/dns/blocking").get("blocking", "")
-        except Exception as e:
-            log.info("lab: Pi-hole: %s", e)
-            return {"l": "DNS (Pi-hole)", "v": "wrong password" if "password" in str(e) else "unreachable", "state": "down"}
-        if blocking != "enabled":
-            return {"l": "DNS (Pi-hole)", "v": f"blocking {blocking or 'off'}", "state": "warn"}
-        return {"l": "DNS (Pi-hole)", "v": f"{q.get('percent_blocked', 0):.0f}% of {q.get('total', 0):,}", "state": "ok"}
-
     def poll(self) -> dict | None:
         try:
             msg = self._from_orbiit(self._orbiit_data()) if self.orbiit else {
@@ -307,8 +296,7 @@ class Lab:
             log.info("lab: ORBIIT: %s", e)
             msg = {"type": "lab", "nodes": [], "services": [{"n": "ORBIIT", "state": "down"}],
                    "summary": "ORBIIT unreachable", "bad": True, "facts": [], "storage": []}
-        if self.pihole:
-            msg["facts"].append(self._pihole_fact())
+        # Pi-hole has its own view on the Stats page (PiHole below).
         if msg == self.msg:
             return None
         self.msg = msg
@@ -348,3 +336,77 @@ class Mirror:
 
     def forget(self):
         self._last = b""
+
+
+def _n(v) -> str:
+    return f"{int(v or 0):,}"
+
+
+class PiHole:
+    """Stats page, Pi-hole view: the main Pi-hole ([lab] pihole), through Lab's login.
+
+    Client names come from Pi-hole; addresses it can't name can be named in config:
+
+        [lab.names]
+        "192.168.1.105" = "vaarikas"
+    """
+    PAUSE_S = 300
+
+    def __init__(self, lab: Lab, cfg: dict):
+        self.lab = lab
+        self.enabled = bool(lab.pihole)
+        self.names = {str(k): str(v) for k, v in ((cfg.get("lab") or {}).get("names") or {}).items()}
+        self.msg: dict | None = None
+
+    def _client(self, c: dict) -> str:
+        ip = str(c.get("ip", ""))
+        name = self.names.get(ip) or str(c.get("name") or "")
+        return latin(name.split(".")[0] if name and not name[0].isdigit() else name or ip, 39)
+
+    def poll(self) -> dict | None:
+        get = self.lab._pihole_get
+        summary = get("/api/stats/summary")
+        q = summary.get("queries") or {}
+        block = get("/api/dns/blocking")
+        hist = get("/api/history").get("history") or []
+        blocked = get("/api/stats/top_domains?blocked=true&count=4").get("domains") or []
+        clients = get("/api/stats/top_clients?count=4").get("clients") or []
+        # 10-minute buckets; three together make the 48 half hours of a day.
+        buckets = []
+        for i in range(max(0, len(hist) - 144), len(hist), 3):
+            part = hist[i:i + 3]
+            buckets.append([sum(int(h.get("total") or 0) for h in part), sum(int(h.get("blocked") or 0) for h in part)])
+        cl = summary.get("clients") or {}
+        msg = {"type": "pihole", "blocking": str(block.get("blocking") or "unknown"),
+               "timer": int(block.get("timer") or 0),
+               "stats": [
+                   # The four boxes of Pi-hole's own dashboard, in its order.
+                   {"l": "Total queries", "v": _n(q.get("total")), "sub": f"{_n(cl.get('active'))} active clients"},
+                   {"l": "Queries blocked", "v": _n(q.get("blocked")), "sub": "by the blocklists"},
+                   {"l": "Percentage blocked", "v": f"{float(q.get('percent_blocked') or 0):.1f}%", "sub": "of all queries"},
+                   {"l": "Domains on lists", "v": _n((summary.get("gravity") or {}).get("domains_being_blocked")),
+                    "sub": "being blocked"},
+               ],
+               "hist": buckets[-48:],
+               "blocked": [{"n": latin(d.get("domain", "?"), 39), "c": _n(d.get("count"))} for d in blocked],
+               "clients": [{"n": self._client(c), "c": _n(c.get("count"))} for c in clients]}
+        if msg == self.msg:
+            return None
+        self.msg = msg
+        return msg
+
+    def command(self, cmd: str):
+        """Pause blocking for 5 minutes, or turn it back on."""
+        if cmd not in ("pause", "resume"):
+            return
+        body = {"blocking": cmd == "resume", "timer": None if cmd == "resume" else self.PAUSE_S}
+        for _ in range(2):
+            self.lab._pihole_get("/api/dns/blocking")   # logs in if needed
+            r = httpx.post(f"{self.lab.pihole}/api/dns/blocking", headers={"X-FTL-SID": self.lab._sid},
+                           json=body, timeout=8)
+            if r.status_code == 401:
+                self.lab._sid = ""
+                continue
+            r.raise_for_status()
+            log.info("Pi-hole: blocking %s", "back on" if cmd == "resume" else f"paused for {self.PAUSE_S} s")
+            return
