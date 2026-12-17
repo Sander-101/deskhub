@@ -37,6 +37,7 @@ deskhub-startup = "deskhub.install_startup:main"
 deskhub-install = "deskhub.install_startup:main"
 deskhub-flash = "deskhub.flash_cli:main"
 deskhub-config = "deskhub.configurator:main"
+deskhub-secrets = "deskhub.secrets_cli:main"
 
 [dependency-groups]
 dev = [
