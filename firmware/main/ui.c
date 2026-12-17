@@ -443,6 +443,12 @@ void ui_show_page(int page)
         stats_set_view(1);
         page = PAGE_STATS;
     }
+    // So is the work map, inside the AI page.
+    if (page == PAGE_MAP) {
+        if (!(g_pages_mask & (1u << PAGE_MAP))) return;
+        claude_set_view(1);
+        page = PAGE_CLAUDE;
+    }
     if (page < 0 || page >= PAGE_COUNT || page == s_page) return;
     if (!(g_pages_mask & (1u << page))) page = PAGE_HOME;  // turned off in config
     // Instant switch: hiding/showing redraws only the page area once.
@@ -469,7 +475,7 @@ static void apply_layout(void)
 {
     int shown = 0;
     for (int i = 0; i < PAGE_COUNT; i++) {
-        bool on = (g_pages_mask & (1u << i)) && i != PAGE_NETWORK;   // Internet lives in Stats
+        bool on = (g_pages_mask & (1u << i)) && i != PAGE_NETWORK && i != PAGE_MAP;   // they live in Stats and AI
         if (on) lv_obj_remove_flag(s_nav[i], LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_nav[i], LV_OBJ_FLAG_HIDDEN);
         shown += on;
@@ -490,6 +496,7 @@ static void apply_layout(void)
         for (int i = 0; i < PAGE_COUNT; i++) lv_obj_set_size(s_nav[i], 60, tab_h);
     }
     stats_set_net_enabled(g_pages_mask & (1u << PAGE_NETWORK));
+    claude_set_map_enabled(g_pages_mask & (1u << PAGE_MAP));
     home_apply_layout();
     if (s_page >= 0 && !(g_pages_mask & (1u << s_page))) {
         int old = s_page;
@@ -862,7 +869,7 @@ void ui_init(void)
     void (*creators[PAGE_COUNT])(lv_obj_t *) = {
         home_create, stats_create, claude_create, calendar_create, weather_page_create, media_create,
         printer_create, shortcuts_create, timer_page_create, games_page_create, page_none,
-        github_page_create, map_page_create, apps_create,
+        github_page_create, page_none, apps_create,
     };
     for (int i = 0; i < PAGE_COUNT; i++) {
         lv_obj_t *p = lv_obj_create(scr);

@@ -833,8 +833,12 @@ static void layout_widget(int id, int w, int h)
     }
 }
 
+// A widget hides with its page, except weather and events: they stand on their
+// own on Home, so the Weather and Calendar pages can be turned off without losing
+// them (a tap then stays on Home).
 static bool widget_enabled(int id)
 {
+    if (id == W_WEATHER || id == W_EVENTS) return true;
     return W_PAGE[id] < 0 || (g_pages_mask & (1u << W_PAGE[id]));
 }
 

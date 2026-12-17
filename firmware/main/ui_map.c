@@ -91,13 +91,13 @@ static lv_obj_t *circle(lv_obj_t *parent, int size)
 void map_page_create(lv_obj_t *page)
 {
     // The map on the left, as tall as the page; the card takes the rest.
-    int r = CONTENT_H / 2 - 40;                 // station ring radius: 180 beside a rail
+    int r = SUBVIEW_H / 2 - 40;                 // station ring radius: 180 beside a rail
     int map_w = 2 * (r + 40);
-    int cx = map_w / 2, cy = CONTENT_H / 2 - 10;  // room for the names under the bottom stations
+    int cx = map_w / 2, cy = SUBVIEW_H / 2 - 10;  // room for the names under the bottom stations
 
     lv_obj_t *map = lv_obj_create(page);
     lv_obj_remove_style_all(map);
-    lv_obj_set_size(map, map_w, CONTENT_H);
+    lv_obj_set_size(map, map_w, SUBVIEW_H);
     lv_obj_set_pos(map, 0, 0);
     lv_obj_remove_flag(map, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
 
@@ -140,7 +140,7 @@ void map_page_create(lv_obj_t *page)
     int card_x = map_w + 12;
     lv_obj_t *card = ui_card(page);
     lv_obj_set_pos(card, card_x, 0);
-    lv_obj_set_size(card, CONTENT_W - card_x, CONTENT_H);
+    lv_obj_set_size(card, CONTENT_W - card_x, SUBVIEW_H);
     int w = CONTENT_W - card_x - 2 * 16 - 2;   // inside the padding and the hairline
 
     lv_obj_t *cap = ui_caption(card, "SESSION");
@@ -160,7 +160,7 @@ void map_page_create(lv_obj_t *page)
     lv_label_set_long_mode(s_hint, LV_LABEL_LONG_WRAP);
     lv_obj_set_pos(s_hint, 0, 126);
 
-    s_rows = (CONTENT_H - 2 * 16 - 126) / ROW_H;
+    s_rows = (SUBVIEW_H - 2 * 16 - 126) / ROW_H;
     if (s_rows > HUB_MAP_LOG) s_rows = HUB_MAP_LOG;
     for (int k = 0; k < s_rows; k++) {
         lv_obj_t *row = lv_obj_create(card);

@@ -8,7 +8,8 @@
 
 #define CARD_W ((CONTENT_W - 2 * 12) / 3)
 #define TOP_H (UI_COMPACT ? 150 : 166)
-#define HIST_CHART_H (CONTENT_H - TOP_H - 12 - 32 - 24 - 32)   // 174 beside a rail, 122 above the dock
+#define HIST_CHART_H (SUBVIEW_H - TOP_H - 12 - 32 - 24 - 32)   // 122 beside a rail
+#define SWITCH_H 40
 #define CHART_W 400
 
 hub_claude_t g_claude;
@@ -258,8 +259,79 @@ static void set_limit(limit_card_t *c, float pct, bool remaining)
     lv_obj_set_style_text_color(c->pct, lv_color_hex(color), 0);
 }
 
+// Usage (0) and the Claude Code work map (1) share the page, ORBIIT-style: a
+// segmented switcher on top, the map's own rail tab is gone.
+static lv_obj_t *s_views[2], *s_switch, *s_seg[2];
+static int s_view;
+
+void claude_set_view(int v)
+{
+    if (!s_views[0]) return;
+    s_view = v;
+    for (int i = 0; i < 2; i++) {
+        if (i == v) lv_obj_remove_flag(s_views[i], LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(s_views[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_style_bg_opa(s_seg[i], i == v ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(s_seg[i], 0), lv_color_hex(i == v ? COL_BG : COL_MUTED), 0);
+    }
+}
+
+// The Work map view exists only while the "map" page is turned on.
+void claude_set_map_enabled(bool on)
+{
+    if (!s_switch) return;
+    if (on) lv_obj_remove_flag(s_switch, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(s_switch, LV_OBJ_FLAG_HIDDEN);
+    if (!on && s_view) claude_set_view(0);
+}
+
+static void seg_cb(lv_event_t *e)
+{
+    claude_set_view((int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static lv_obj_t *make_view(lv_obj_t *page)
+{
+    lv_obj_t *v = lv_obj_create(page);
+    lv_obj_remove_style_all(v);
+    lv_obj_set_size(v, CONTENT_W, SUBVIEW_H);
+    lv_obj_set_pos(v, 0, SUBVIEW_Y);
+    lv_obj_remove_flag(v, LV_OBJ_FLAG_SCROLLABLE);
+    return v;
+}
+
 void claude_create(lv_obj_t *page)
 {
+    s_switch = lv_obj_create(page);
+    lv_obj_remove_style_all(s_switch);
+    lv_obj_set_size(s_switch, 2 * 128 + 8, SWITCH_H);
+    lv_obj_set_pos(s_switch, 0, 0);
+    lv_obj_set_style_radius(s_switch, SWITCH_H / 2, 0);
+    lv_obj_set_style_bg_color(s_switch, lv_color_hex(COL_CARD), 0);
+    lv_obj_set_style_bg_opa(s_switch, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(s_switch, lv_color_hex(COL_BORDER), 0);
+    lv_obj_set_style_border_width(s_switch, 1, 0);
+    lv_obj_remove_flag(s_switch, LV_OBJ_FLAG_SCROLLABLE);
+    static const char *labels[2] = {"Usage", "Work map"};
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *b = lv_button_create(s_switch);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_size(b, 128, SWITCH_H - 8);
+        lv_obj_set_pos(b, 4 + i * 128, 3);
+        lv_obj_set_style_radius(b, (SWITCH_H - 8) / 2, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(COL_ACCENT), 0);
+        lv_obj_set_ext_click_area(b, 6);
+        lv_obj_t *l = ui_label(b, g_font_16, COL_MUTED, labels[i]);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(b, seg_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        s_seg[i] = b;
+    }
+    s_views[0] = make_view(page);
+    s_views[1] = make_view(page);
+    map_page_create(s_views[1]);
+    claude_set_view(0);
+    page = s_views[0];
+
     make_limit_card(page, &s_5h, 0, "5-HOUR LIMIT");
     make_limit_card(page, &s_7d, CARD_W + 12, "WEEKLY LIMIT");
 
@@ -284,7 +356,7 @@ void claude_create(lv_obj_t *page)
 
     lv_obj_t *hist = ui_card(page);
     s_hist = hist;
-    lv_obj_set_size(hist, CONTENT_W, CONTENT_H - TOP_H - 12);
+    lv_obj_set_size(hist, CONTENT_W, SUBVIEW_H - TOP_H - 12);
     lv_obj_set_pos(hist, 0, TOP_H + 12);
     lv_obj_t *h = ui_caption(hist, "LAST 7 DAYS");
     lv_obj_set_pos(h, 0, 0);

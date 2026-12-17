@@ -41,7 +41,11 @@ extern int g_nav;
 #define PAGE_H (g_nav == NAV_BOTTOM ? 480 - DOCK_H : 480)   // 412 above the dock
 #define PAD 20
 #define CONTENT_W (PAGE_W - 2 * PAD)   // 672 with a side rail, 760 with the dock
-#define CONTENT_H (PAGE_H - 2 * PAD)   // 440 with a side rail, 372 with the dock
+#define CONTENT_H (PAGE_H - 2 * PAD)
+// A page with a segmented switcher on top (Stats: PC | Internet, AI: Usage | Work map)
+// puts its views this far down, this tall.
+#define SUBVIEW_Y 52
+#define SUBVIEW_H (CONTENT_H - SUBVIEW_Y)   // 440 with a side rail, 372 with the dock
 
 // Material Icons and the large clock font, rendered at runtime by Tiny TTF.
 extern lv_font_t *g_icon_20, *g_icon_24, *g_icon_32, *g_icon_48, *g_icon_80, *g_font_clock;
@@ -145,6 +149,8 @@ void shortcuts_create(lv_obj_t *page);
 void shortcuts_refresh(const hub_tile_t *tiles, int n);
 void shortcuts_set_online(bool online);
 void apps_create(lv_obj_t *page);
+void claude_set_view(int v);
+void claude_set_map_enabled(bool on);
 void apps_refresh(const hub_tile_t *tiles, int n);
 void apps_set_logo(int i, uint16_t w, uint16_t h, const uint8_t *px);
 void apps_set_online(bool online);
