@@ -12,12 +12,13 @@ config.toml:
     [[homeassistant.tiles]]          # several sensors in one tile; a tap lists them
     label = "Windows"
     group = [{ entity = "binary_sensor.kitchen_window", label = "Kitchen" }]
-    [[homeassistant.tiles]]          # a tap shows today and tomorrow hour by hour
-    entity = "sensor.electricity_price"
-    chart = true
-    [[homeassistant.tiles]]          # the Games page in a tile, its recent games on a tap
-    games = true
-    label = "Games"
+    [[homeassistant.tiles]]          # power now; a tap: each plug now, today, this month
+    label = "Power"
+    power = [{ label = "PC", power = "sensor.pc_power", energy = "sensor.pc_energy",
+               cost = "sensor.pc_cost" }]
+    [[homeassistant.tiles]]          # Team Tracker matches: live, next, latest results
+    label = "Football"
+    football = "sensor.football_*"
 
     [lab]
     orbiit = "https://orbiit.home"
@@ -29,6 +30,7 @@ config.toml:
 import datetime as dt
 import fnmatch
 import hashlib
+import json
 import logging
 import math
 import ssl
@@ -43,13 +45,15 @@ from .text import ascii_fold
 log = logging.getLogger(__name__)
 
 GOOD, BAD, WARN, ACCENT, INFO = "#3dd68c", "#ff6b6b", "#ffb224", "#ffb224", "#5b9bf0"
-GAMES = "#a78bfa"
+SPORT = "#a78bfa"
+STATS_EVERY = 300      # seconds between Home Assistant statistics reads (today, this month)
+STATES_EVERY = 60      # seconds between reads of all states (to find a pattern's sensors)
 
 
 def latin(s: str, limit: int) -> str:
     """Keep what the board's Latin-1 font can draw (ä, õ, ö, ü...), fold the rest.
     The limit is in bytes: the board's fields are 24 bytes of UTF-8."""
-    out = "".join(c if ord(c) < 0x100 else ascii_fold(c) for c in str(s))
+    out = "".join(c if ord(c) < 0x100 or c == "€" else ascii_fold(c) for c in str(s))
     while len(out.encode()) > limit:
         out = out[:-1]
     return out
@@ -73,10 +77,16 @@ class HomeAssistant:
         ha = cfg.get("homeassistant") or {}
         self.url = str(ha.get("url", "http://homeassistant.local:8123")).rstrip("/")
         self.tiles = [t for t in ha.get("tiles") or []
-                      if isinstance(t, dict) and (t.get("entity") or t.get("group") or t.get("games"))][:12]
+                      if isinstance(t, dict) and (t.get("entity") or t.get("group") or t.get("power")
+                                                  or t.get("football"))][:12]
         self.msg = None
-        self.steam = None        # the companion's Steam reader, for a games tile
-        self._chart = {}         # entity -> (fetched at, [(time, value), ...])
+        self._stats = {}         # statistic id -> {"day": change, "month": change}
+        self._stats_at = 0.0
+        self._all = []           # every state, for football's pattern
+        self._all_at = 0.0
+        self.maps = {}           # tile index -> (where, HAM1 frame)
+        self.new_maps = []       # frames not sent yet
+        self._tiles_src = None
 
     @property
     def enabled(self) -> bool:
@@ -155,13 +165,17 @@ class HomeAssistant:
                     states[entity] = r.json() if r.status_code == 200 else None
                 return states[entity]
 
-            for conf in self.tiles:
-                if conf.get("games"):
-                    tiles.append(games_tile(conf, getattr(self.steam, "_snap", None)))
-                    continue
+            for i, conf in enumerate(self.tiles):
                 if conf.get("group"):
                     items = [g for g in conf["group"] if isinstance(g, dict) and g.get("entity")]
                     tiles.append(group_tile(conf, [(g, get(g["entity"])) for g in items]))
+                    continue
+                if conf.get("power"):
+                    plugs = [p for p in conf["power"] if isinstance(p, dict) and p.get("power")]
+                    tiles.append(power_tile(conf, [(p, get(p["power"])) for p in plugs], self._statistics(plugs)))
+                    continue
+                if conf.get("football"):
+                    tiles.append(football_tile(conf, self._matching(c, str(conf["football"])), now))
                     continue
                 st = get(conf["entity"])
                 tile = self._tile_for(conf, st)
@@ -169,15 +183,12 @@ class HomeAssistant:
                 if domain == "person" and st:
                     tracker = (st.get("attributes") or {}).get("source", "")
                     phone = tracker.split(".", 1)[1] if tracker.startswith("device_tracker.") else ""
-                    person_detail(tile, st, get("zone.home"),
+                    home = get("zone.home")
+                    person_detail(tile, st, home,
                                   get(f"sensor.{phone}_geocoded_location") if phone else None,
                                   get(f"sensor.{phone}_battery_level") if phone else None)
-                if conf.get("chart") and st:
-                    try:
-                        chart_detail(tile, self._history(c, conf["entity"], now), now,
-                                     (st.get("attributes") or {}).get("unit_of_measurement", ""))
-                    except (httpx.HTTPError, ValueError) as e:
-                        log.warning("home assistant: no history for %s: %s", conf["entity"], e)
+                    if conf.get("map", True) and self._map(i, st, home, tile["color"]):
+                        tile["map"] = True
                 tiles.append(tile)
         msg = {"type": "panel", "page": "ha", "tiles": tiles}
         if msg == self.msg:
@@ -185,24 +196,86 @@ class HomeAssistant:
         self.msg = msg
         return msg
 
-    def _history(self, c: httpx.Client, entity: str, now: dt.datetime) -> list:
-        """The sensor's values over the last 8 days, read again every 15 minutes."""
-        got = self._chart.get(entity)
-        if got and (now - got[0]).total_seconds() < 900:
-            return got[1]
-        start = (now - dt.timedelta(days=8)).isoformat()
-        r = c.get(f"{self.url}/api/history/period/{start}",
-                  params={"filter_entity_id": entity, "end_time": now.isoformat(),   # else one day
-                          "minimal_response": "", "no_attributes": ""})
-        r.raise_for_status()
-        points = []
-        for row in (r.json() or [[]])[0]:
-            try:
-                points.append((dt.datetime.fromisoformat(row["last_changed"]), float(row["state"])))
-            except (KeyError, ValueError, TypeError):
-                pass   # unavailable, unknown
-        self._chart[entity] = (now, points)
-        return points
+    def _matching(self, c: httpx.Client, pattern: str) -> list[dict]:
+        """States whose entity id matches a pattern ("sensor.jalgpall_*"), read once a minute."""
+        if time.time() - self._all_at > STATES_EVERY:
+            r = c.get(f"{self.url}/api/states")
+            r.raise_for_status()
+            self._all, self._all_at = r.json(), time.time()
+        return [st for st in self._all if fnmatch.fnmatch(st.get("entity_id", ""), pattern)]
+
+    def _statistics(self, plugs: list[dict]) -> dict:
+        """Today's and this month's change of each plug's energy and cost, as Home
+        Assistant's statistic cards count them. Over the WebSocket API (REST has no
+        statistics), every few minutes."""
+        ids = [p[k] for p in plugs for k in ("energy", "cost") if p.get(k)]
+        if not ids or (time.time() - self._stats_at < STATS_EVERY and all(x in self._stats for x in ids)):
+            return self._stats
+        from websockets.sync.client import connect
+
+        token = self._headers()["Authorization"].split(" ", 1)[1]
+        url = "ws" + self.url[4:] + "/api/websocket"
+        try:
+            with connect(url, open_timeout=8, close_timeout=2) as ws:
+                ws.recv(timeout=8)                                     # auth_required
+                ws.send(json.dumps({"type": "auth", "access_token": token}))
+                if json.loads(ws.recv(timeout=8)).get("type") != "auth_ok":
+                    raise RuntimeError("Home Assistant refused the token")
+                n = 0
+                for sid in ids:
+                    for period in ("day", "month"):
+                        n += 1
+                        ws.send(json.dumps({"id": n, "type": "recorder/statistic_during_period",
+                                            "statistic_id": sid, "calendar": {"period": period},
+                                            "types": ["change"]}))
+                        r = json.loads(ws.recv(timeout=8))
+                        change = (r.get("result") or {}).get("change")
+                        if change is not None:
+                            self._stats.setdefault(sid, {})[period] = change
+            self._stats_at = time.time()
+        except Exception as e:
+            log.warning("home assistant statistics: %s", e)
+            self._stats_at = time.time() - STATS_EVERY + 60   # try again in a minute
+        return self._stats
+
+    def _map(self, i: int, st: dict, home: dict | None, color: str) -> bool:
+        """Draw the person's map when they moved (about 20 m) or none was drawn yet.
+        True when there is a map for the tile."""
+        a = st.get("attributes") or {}
+        try:
+            lat, lon = float(a["latitude"]), float(a["longitude"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        ha = (home or {}).get("attributes") or {}
+        try:
+            home_at = (float(ha["latitude"]), float(ha["longitude"]))
+        except (KeyError, TypeError, ValueError):
+            home_at = None
+        where = (round(lat, 4), round(lon, 4), round(float(a.get("gps_accuracy") or 0), -1), home_at, color)
+        if i in self.maps and self.maps[i][0] == where:
+            return True
+        from . import ha_map
+
+        if self._tiles_src is None:
+            self._tiles_src = ha_map.TileSource()
+        try:
+            im = ha_map.render((lat, lon), float(a.get("gps_accuracy") or 0), home_at, color, self._tiles_src)
+        except Exception as e:
+            log.warning("home assistant map: %s", e)
+            return i in self.maps
+        frame = ha_map.frame(i, im)
+        self.maps[i] = (where, frame)
+        self.new_maps.append(frame)
+        return True
+
+    def take_frames(self) -> list[bytes]:
+        """Maps drawn since the last call, to send to the board."""
+        out, self.new_maps = self.new_maps, []
+        return out
+
+    def all_frames(self) -> list[bytes]:
+        """Every map, for a board that just (re)connected."""
+        return [f for _, f in self.maps.values()]
 
     def set_light(self, i: int, values: dict):
         """From the light dialog: brightness_pct or color_temp_kelvin."""
@@ -299,85 +372,126 @@ def person_detail(tile: dict, st: dict, home: dict | None, geo: dict | None, bat
         rows.append({"l": "From home", "v": _km(d)})
         if state == "not_home":
             tile["value"] = latin(f"Away, {_km(d)}", 23)
+    # The phone in one row: when it last told where it is, and its battery.
+    phone = []
     when = st.get("last_updated") or st.get("last_changed")
     if when:
         try:
             t = dt.datetime.fromisoformat(when).astimezone()
             today = t.date() == dt.datetime.now().astimezone().date()
-            rows.append({"l": "Updated", "v": t.strftime("%H:%M" if today else "%d.%m %H:%M")})
+            phone.append("seen " + t.strftime("%H:%M" if today else "%d.%m %H:%M"))
         except ValueError:
             pass
     level = (battery or {}).get("state", "")
     if level and level not in ("unavailable", "unknown"):
-        rows.append({"l": "Phone battery", "v": f"{level} %"})
+        phone.append(f"battery {level} %")
+    if phone:
+        rows.append({"l": "Phone", "v": ", ".join(phone)})
     if rows:
         tile.update(detail="list", rows=rows)
 
 
-def _value_at(points: list, t: dt.datetime) -> float | None:
-    """The sensor's value at time t: the last change at or before it."""
-    v = None
-    for when, value in points:
-        if when > t:
-            break
-        v = value
-    return v
+def _kwh(v: float) -> str:
+    return f"{v:.2f} kWh" if v < 100 else f"{v:.0f} kWh"
 
 
-def _price(v: float) -> str:
-    return f"{v:.3f}".rstrip("0").rstrip(".") if v < 10 else f"{v:.1f}"
+def power_tile(conf: dict, plugs: list, stats: dict) -> dict:
+    """Power now, summed over the plugs; a tap opens a table: each plug's watts now,
+    and its kWh (and cost, where there is a cost sensor) today and this month."""
+    rows, total_w = [], 0.0
+    sums = {"day": [0.0, 0.0], "month": [0.0, 0.0]}   # kWh, €
+    any_cost = False
+    for p, st in plugs:
+        try:
+            w = float((st or {}).get("state"))
+            total_w += w
+            now = f"{w:.0f} W"
+        except (TypeError, ValueError):
+            now = "-"
+        cells = [now]
+        for period in ("day", "month"):
+            kwh = (stats.get(p.get("energy"), {}) or {}).get(period)
+            eur = (stats.get(p.get("cost"), {}) or {}).get(period) if p.get("cost") else None
+            if kwh is None:
+                cells.append("-")
+                continue
+            sums[period][0] += kwh
+            if eur is not None:
+                any_cost = True
+                sums[period][1] += eur
+            cells.append(_kwh(kwh) + (f"\n{eur:.2f} €" if eur is not None else ""))
+        rows.append({"l": latin(p.get("label") or p["power"], 23), "v": latin("\t".join(cells), 63)})
+    if len(rows) > 1:
+        cells = [f"{total_w:.0f} W"] + [_kwh(k) + (f"\n{e:.2f} €" if any_cost else "") for k, e in sums.values()]
+        rows.append({"l": "Total", "v": latin("\t".join(cells), 63), "on": True})
+    tile = _tile(conf.get("label") or "Power", f"{total_w:.0f} W", conf.get("icon") or "electric_bolt",
+                 on=False, color=INFO)
+    tile.update(detail="list", cols="NOW\tTODAY\tTHIS MONTH", rows=rows[:6])
+    return tile
 
 
-def chart_detail(tile: dict, points: list, now: dt.datetime, unit: str = ""):
-    """A price sensor's day: one bar per hour, today and tomorrow (48). Hours still to
-    come repeat the same hour a week earlier, so this suits a price that follows a
-    weekly timetable (day, night and peak tariffs), not a market price."""
-    points = sorted(points)
-    if not points:
-        return
-    day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    week = dt.timedelta(days=7)
-    values = []
-    for h in range(48):
-        mid = day0 + dt.timedelta(hours=h, minutes=30)   # changes land just after the hour
-        v = _value_at(points, mid) if mid <= now else _value_at(points, mid - week)
-        values.append(v)
-    cur = now.hour
-    tile["bars"] = [round(v * 10000) if v is not None else 0 for v in values]
-    tile["now"] = cur
-    rows = []
-    here = values[cur]
-    if here is not None:
-        rows.append({"l": "Now", "v": f"{_price(here)} {unit}".strip()})
-        change = None
-        for h in range(cur + 1, 48):
-            if values[h] is not None and abs(values[h] - here) > 1e-6:
-                change = h
-                rows.append({"l": f"From {h % 24:02d}:00", "v": f"{_price(values[h])} {unit}".strip(),
-                             "on": values[h] < here})
-                break
-        ahead = [(v, h) for h, v in enumerate(values[cur:cur + 24], cur) if v is not None]
-        low, at = min(ahead)
-        if low < here - 1e-6 and at != change:
-            rows.append({"l": "Cheapest", "v": f"{at % 24:02d}:00, {_price(low)} {unit}".strip(), "on": True})
-    tile.update(detail="list", rows=rows)
+def _match(st: dict) -> dict:
+    a = st.get("attributes") or {}
+    home = a.get("team_homeaway") == "home"
+    team, opp = a.get("team_name") or a.get("team_abbr") or "?", a.get("opponent_name") or a.get("opponent_abbr") or "?"
+    ts, os_ = a.get("team_score"), a.get("opponent_score")
+    try:
+        when = dt.datetime.fromisoformat(str(a.get("date")).replace("Z", "+00:00")).astimezone()
+    except ValueError:
+        when = None
+    return {"state": st.get("state", ""), "when": when, "clock": str(a.get("clock") or ""),
+            "home": team if home else opp, "away": opp if home else team,
+            "hs": ts if home else os_, "as": os_ if home else ts, "league": a.get("league") or ""}
 
 
-def games_tile(conf: dict, snap: dict | None) -> dict:
-    """The Games page in a tile: what is played, else the last game; a tap lists the
-    recent games, which start on the PC."""
-    snap = snap or {}
-    playing = snap.get("playing")
-    recent = snap.get("recent") or []
-    if playing:
-        value = playing.get("name", "Playing")
-    elif recent:
-        value = recent[0].get("name", "")
+def _day(when: dt.datetime, now: dt.datetime) -> str:
+    d = (when.date() - now.date()).days
+    if d == 0:
+        return "Today"
+    if d == 1:
+        return "Tomorrow"
+    if d == -1:
+        return "Yesterday"
+    return when.strftime("%a %d.%m")
+
+
+def football_tile(conf: dict, states: list[dict], now: dt.datetime) -> dict:
+    """Team Tracker sensors in one tile: the live match with its score, else the next
+    one. A tap lists live matches, then the coming ones, then the latest results.
+    A match that several teams' sensors share shows once."""
+    seen, live, coming, done = set(), [], [], []
+    for st in states:
+        m = _match(st)
+        if m["state"] not in ("PRE", "IN", "POST") or not m["when"]:
+            continue
+        key = (m["when"], frozenset((m["home"], m["away"])))
+        if key in seen:
+            continue
+        seen.add(key)
+        {"IN": live, "PRE": coming, "POST": done}[m["state"]].append(m)
+    coming.sort(key=lambda m: m["when"])
+    done.sort(key=lambda m: m["when"], reverse=True)
+
+    def score(m):
+        return f"{m['home']} {m['hs'] or 0}-{m['as'] or 0} {m['away']}"
+
+    rows = [{"l": latin(f"Live {m['clock']}", 23), "v": latin(score(m), 63), "on": True} for m in live]
+    rows += [{"l": latin(f"{_day(m['when'], now)} {m['when']:%H:%M}", 23),
+              "v": latin(f"{m['home']} - {m['away']}", 63)} for m in coming[:max(2, 6 - len(rows) - min(2, len(done)))]]
+    rows += [{"l": latin(f"{_day(m['when'], now)}, FT", 23), "v": latin(score(m), 63)} for m in done]
+    rows = rows[:6]
+    if live:
+        m = live[0]
+        value = f"{m['home'][:9]} {m['hs'] or 0}-{m['as'] or 0} {m['away'][:9]}"
+    elif coming:
+        m = coming[0]
+        value = f"{_day(m['when'], now)} {m['when']:%H:%M}" if m["when"].date() <= now.date() + dt.timedelta(days=1) \
+            else f"Next {m['when']:%d.%m}"
     else:
-        value = "No games" if snap.get("found") is False else "Not playing"
-    tile = _tile(conf.get("label") or "Games", value, conf.get("icon") or "sports_esports",
-                 on=bool(playing), color=GAMES)
-    tile["detail"] = "games"
+        value = "No matches"
+    tile = _tile(conf.get("label") or "Football", value, conf.get("icon") or "sports_soccer", on=bool(live), color=SPORT)
+    if rows:
+        tile.update(detail="list", rows=rows)
     return tile
 
 

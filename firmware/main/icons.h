@@ -88,7 +88,7 @@ static const hub_icon_t HUB_ICONS[] = {
     {"headphones", 0xf01f}, {"videocam", 0xe04b}, {"movie", 0xe02c},
     {"developer_board", 0xe30d}, {"lan", 0xeb2f}, {"shuffle", 0xe043}, {"repeat", 0xe040},
     // Home Assistant and Lab panels
-    {"lightbulb", 0xe0f0}, {"person", 0xe7fd}, {"person_off", 0xe510}, {"sensor_door", 0xf1b5}, {"sensor_window", 0xf1b4}, {"tv", 0xe333}, {"door_front", 0xeffc}, {"window", 0xf088}, {"electric_bolt", 0xec1c}, {"euro", 0xea15}, {"house", 0xea44}, {"dns", 0xe875}, {"shield", 0xe9e0}, {"block", 0xe14b}, {"check_circle", 0xe86c}, {"error", 0xe000}, {"warning", 0xe002}, {"key", 0xe73c}, {"live_tv", 0xe639}, {"thermostat", 0xf076}, {"water_drop", 0xe798}, {"router", 0xe328}, {"sensors", 0xe51e},
+    {"lightbulb", 0xe0f0}, {"person", 0xe7fd}, {"person_off", 0xe510}, {"sensor_door", 0xf1b5}, {"sensor_window", 0xf1b4}, {"tv", 0xe333}, {"door_front", 0xeffc}, {"window", 0xf088}, {"electric_bolt", 0xec1c}, {"euro", 0xea15}, {"house", 0xea44}, {"dns", 0xe875}, {"shield", 0xe9e0}, {"block", 0xe14b}, {"check_circle", 0xe86c}, {"error", 0xe000}, {"warning", 0xe002}, {"key", 0xe73c}, {"live_tv", 0xe639}, {"thermostat", 0xf076}, {"water_drop", 0xe798}, {"router", 0xe328}, {"sensors", 0xe51e}, {"sports_soccer", 0xea2f},
 };
 #define ICON_TIMER             "\xEE\x90\xA5" /* e425 */
 #define ICON_REPLAY            "\xEE\x81\x82" /* e042 */

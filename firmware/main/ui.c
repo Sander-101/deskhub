@@ -1001,6 +1001,11 @@ void ui_set_panel(const char *name, const hub_panel_tile_t *tiles, int n)
     panel_set(name, tiles, n);
 }
 
+void ui_set_ha_map(int tile, uint16_t w, uint16_t h, const uint8_t *rgb565)
+{
+    panel_set_map(tile, w, h, rgb565);
+}
+
 void ui_set_pihole(const hub_pihole_t *d)
 {
     stats_set_pihole_enabled(true);

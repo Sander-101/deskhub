@@ -234,13 +234,8 @@ static void on_panel(const cJSON *m)
             copy_str(row->value, sizeof(row->value), r, "v");
             row->on = get_bool(r, "on");
         }
-        const cJSON *b;
-        cJSON_ArrayForEach(b, cJSON_GetObjectItemCaseSensitive(it, "bars")) {
-            if (t->bar_count >= HUB_PANEL_BARS) break;
-            double v = cJSON_IsNumber(b) ? b->valuedouble : 0;
-            t->bars[t->bar_count++] = (uint16_t)(v < 0 ? 0 : v > 65535 ? 65535 : v);
-        }
-        t->bar_now = (int8_t)get_num(it, "now", -1);
+        copy_str(t->cols, sizeof(t->cols), it, "cols");
+        t->map = get_bool(it, "map");
     }
     display_lock();
     ui_set_panel(name, tiles, n);
@@ -913,6 +908,17 @@ static void on_binary(const uint8_t *buf, size_t len)
     }
     if (len >= 4 && memcmp(buf, "APP1", 4) == 0) {
         on_app_logo(buf, len);
+        return;
+    }
+    // A person's map on the Home Assistant page: "HAM1" | u8 tile | u8 0 | u16 w | u16 h | RGB565 LE.
+    if (len >= 10 && memcmp(buf, "HAM1", 4) == 0) {
+        uint16_t w = buf[6] | buf[7] << 8, h = buf[8] | buf[9] << 8;
+        if (buf[4] < HUB_MAX_PANEL && w && h && w <= 760 && h <= 300 && len == 10 + (size_t)w * h * 2) {
+            s_last_rx_ms = now_ms();
+            display_lock();
+            ui_set_ha_map(buf[4], w, h, buf + 10);
+            display_unlock();
+        }
         return;
     }
     if (len >= 4 && memcmp(buf, "STM1", 4) == 0) {

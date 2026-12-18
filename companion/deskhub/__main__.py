@@ -195,7 +195,6 @@ class Companion:
                 log.info("Steam Web API: friends and playtime on")
         self.steam = (Steam(custom=custom, use_steam=use_steam, web=web)
                       if use_steam or custom.games else None)
-        self.ha.steam = self.steam   # a games tile on the Home Assistant page
         self.steam_msg = None
         self.net = self._new_net(cfg)
         self.net_msg = None
@@ -458,6 +457,8 @@ class Companion:
                 msg = await asyncio.to_thread(source.poll)
                 if msg:
                     await self.send(msg)
+                for frame in getattr(source, "take_frames", lambda: [])():
+                    await self.send(frame)   # Home Assistant: a person's map
             except Exception as e:
                 log.warning("%s poll failed: %s", name, e)
             try:
@@ -685,6 +686,8 @@ class Companion:
             for panel in (self.ha, self.lab, self.dev, self.pihole, self.lab_alarm):
                 if panel.msg:
                     await self.send(panel.msg)
+            for frame in self.ha.all_frames():
+                await self.send(frame)
             if self.apps:
                 if self.app_frames is None:
                     self.app_frames = await asyncio.to_thread(logo_frames, self.apps)

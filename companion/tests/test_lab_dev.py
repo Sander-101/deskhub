@@ -6,7 +6,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import datetime as dt
 
 from deskhub.dev import Dev, ago
-from deskhub.lab import HomeAssistant, Lab, chart_detail, games_tile, group_tile, person_detail
+from deskhub.lab import HomeAssistant, Lab, football_tile, group_tile, person_detail, power_tile
 
 
 def test_light_tile_has_controls():
@@ -61,32 +61,43 @@ def test_person_away_shows_distance_and_address():
     person_detail(t, st, home, {"state": "Narva mnt 1, Tallinn, Estonia"}, {"state": "88"})
     rows = {r["l"]: r["v"] for r in t["rows"]}
     assert t["value"] == "Away, 7.4 km" and rows["From home"] == "7.4 km"
-    assert rows["Address"] == "Narva mnt 1, Tallinn" and rows["Phone battery"] == "88 %"
+    assert rows["Address"] == "Narva mnt 1, Tallinn" and rows["Phone"].endswith("battery 88 %")
 
 
-def test_price_chart_repeats_last_week():
-    tz = dt.timezone(dt.timedelta(hours=2))
-    now = dt.datetime(2026, 12, 18, 21, 10, tzinfo=tz)
-    week = now - dt.timedelta(days=8)
-    # Every day: 0.065 at night, 0.093 from 7 to 22.
-    points = []
-    for d in range(10):
-        day = week.replace(hour=0, minute=0) + dt.timedelta(days=d)
-        points += [(day, 0.065), (day.replace(hour=7), 0.093), (day.replace(hour=22), 0.065)]
-    points = [(t, v) for t, v in points if t <= now]
-    t = {}
-    chart_detail(t, points, now, "EUR/kWh")
-    assert len(t["bars"]) == 48 and t["now"] == 21
-    assert t["bars"][3] == 650 and t["bars"][21] == 930 and t["bars"][22] == 650 and t["bars"][24 + 8] == 930
-    assert [r["l"] for r in t["rows"]] == ["Now", "From 22:00"]   # cheapest = the next change
+def test_power_table():
+    plugs = [({"label": "Desktop", "power": "sensor.d_power", "energy": "sensor.d_energy", "cost": "sensor.d_cost"},
+              {"state": "191.4"}),
+             ({"label": "Pistik", "power": "sensor.p_power", "energy": "sensor.p_energy"}, {"state": "unavailable"})]
+    stats = {"sensor.d_energy": {"day": 0.9, "month": 15.8}, "sensor.d_cost": {"day": 0.1124, "month": 1.5559},
+             "sensor.p_energy": {"day": 0.0, "month": 0.23}}
+    t = power_tile({"label": "Elekter", "power": []}, plugs, stats)
+    assert t["value"] == "191 W" and t["detail"] == "list" and t["cols"] == "NOW\tTODAY\tTHIS MONTH"
+    assert t["rows"][0]["v"] == "191 W\t0.90 kWh\n0.11 €\t15.80 kWh\n1.56 €"
+    assert t["rows"][1]["v"] == "-\t0.00 kWh\t0.23 kWh"
+    assert t["rows"][2]["l"] == "Total" and t["rows"][2]["v"] == "191 W\t0.90 kWh\n0.11 €\t16.03 kWh\n1.56 €"
 
 
-def test_games_tile():
-    t = games_tile({"games": True, "label": "Mängud"},
-                   {"found": True, "playing": None, "recent": [{"appid": 1, "name": "Factorio", "last": 5}]})
-    assert t["detail"] == "games" and t["value"] == "Factorio" and not t["on"]
-    t = games_tile({"games": True}, {"found": True, "playing": {"appid": 2, "name": "Hades"}, "recent": []})
-    assert t["on"] and t["value"] == "Hades"
+def _tt(state, team, opp, where, date, ts=None, os_=None, clock=""):
+    return {"entity_id": "sensor.jalgpall_x", "state": state, "attributes": {
+        "team_name": team, "opponent_name": opp, "team_homeaway": where, "date": date,
+        "team_score": ts, "opponent_score": os_, "clock": clock}}
+
+
+def test_football_live_first_and_once():
+    now = dt.datetime(2026, 12, 18, 21, 0, tzinfo=dt.timezone.utc)
+    states = [
+        _tt("POST", "Real Madrid", "Arsenal", "away", "2026-12-09T20:00Z", "4", "2"),
+        _tt("POST", "Arsenal", "Real Madrid", "home", "2026-12-09T20:00Z", "2", "4"),   # the same match
+        _tt("PRE", "Man City", "Lens", "away", "2027-01-20T20:00Z"),
+        _tt("IN", "Estonia", "Romania", "home", "2026-12-18T20:00Z", "1", "0", "67'"),
+    ]
+    t = football_tile({"label": "Jalgpall"}, states, now)
+    assert t["on"] and t["value"] == "Estonia 1-0 Romania"
+    assert [(r["l"], r["v"]) for r in t["rows"]] == [
+        ("Live 67'", "Estonia 1-0 Romania"),
+        (dt.datetime(2027, 1, 20, 20, 0, tzinfo=dt.timezone.utc).astimezone().strftime("%a %d.%m %H:%M"),
+         "Lens - Man City"),
+        ("Wed 09.12, FT", "Arsenal 2-4 Real Madrid")]
 
 
 def test_group_tile_tap_is_ignored():

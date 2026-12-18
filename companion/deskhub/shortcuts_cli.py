@@ -28,6 +28,7 @@ ICONS = [
     "lightbulb", "person", "person_off", "sensor_door", "sensor_window", "tv", "door_front",
     "window", "electric_bolt", "euro", "house", "dns", "shield", "block", "check_circle",
     "error", "warning", "key", "live_tv", "thermostat", "water_drop", "router", "sensors",
+    "sports_soccer",
 ]
 
 # action: (what it does, what the target is, the choices for it or None for free text)
