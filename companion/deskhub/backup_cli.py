@@ -177,6 +177,7 @@ def default_path() -> pathlib.Path:
     for stick in (pathlib.Path(f"/run/media/{user}/PAROOLID"), pathlib.Path(f"/media/{user}/PAROOLID")):
         if stick.is_dir():
             return stick / DEFAULT_NAME
+    print("PAROOLID stick isn't mounted (open it in Dolphin first), so the file goes here.")
     return pathlib.Path.cwd() / DEFAULT_NAME
 
 

@@ -11,3 +11,6 @@ backup/
 *.log
 companion/release/build/
 companion/release/dist/
+
+# deskhub-backup export: krüpteeritud seadistusfail, hoia pulgal, mitte gitis
+*.dhub
