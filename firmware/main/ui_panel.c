@@ -4,9 +4,14 @@
 //
 // {"type":"panel","page":"ha","tiles":[{"label":"Office lamp","value":"On",
 //   "icon":"lightbulb","color":"#ffb224","on":true,"tap":true},...]}
+//
+// A tile with "detail" opens over the page when tapped: "light" (sliders), "tv"
+// (a remote), "list" (its "rows", e.g. which window is open or where a person is,
+// and a price's "bars" for today and tomorrow) or "games" (the recent Steam games).
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_heap_caps.h"
 #include "hub_server.h"
 #include "icons.h"
 #include "ui_internal.h"
@@ -17,7 +22,7 @@ typedef struct {
     const char *name;           // "ha" or "lab", as on the wire
     lv_obj_t *grid, *empty;
     int count;
-    hub_panel_tile_t tiles[HUB_MAX_PANEL];
+    hub_panel_tile_t *tiles;    // HUB_MAX_PANEL of them, in PSRAM (each has a list and a chart)
     lv_obj_t *card[HUB_MAX_PANEL], *icon[HUB_MAX_PANEL], *label[HUB_MAX_PANEL], *value[HUB_MAX_PANEL];
 } panel_t;
 
@@ -42,7 +47,7 @@ static void tap_cb(lv_event_t *e)
     else if (p->tiles[i].tap) send_tap(p, i);
 }
 
-// ---- detail: a light's sliders or the TV remote, over the whole screen ---------
+// ---- detail: a light's sliders, the TV remote or a list, over the whole screen --
 
 static lv_obj_t *s_modal;            // backdrop on the top layer, NULL when closed
 static panel_t *s_mp;                // whose tile it shows
@@ -148,6 +153,133 @@ static void sync_detail(void)
     }
 }
 
+#define INNER_W 566   // the 600 px card less its padding and edge
+#define ROW_H 44
+#define CHART_H 110   // the tallest bar
+
+// Rows of caption and value down the card from y; returns the y below them.
+static int list_rows(lv_obj_t *card, const hub_panel_tile_t *t, int y)
+{
+    for (int r = 0; r < t->row_count; r++, y += ROW_H) {
+        const hub_panel_row_t *row = &t->rows[r];
+        lv_obj_t *l = ui_label(card, g_font_16, COL_MUTED, row->label);
+        lv_obj_set_pos(l, 0, y + 4);
+        lv_obj_t *v = ui_label(card, g_font_20, row->on ? t->color : COL_TEXT, row->value);
+        lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(v, INNER_W - 170);
+        lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_set_pos(v, 170, y);
+        if (r + 1 < t->row_count) {
+            lv_obj_t *line = lv_obj_create(card);
+            lv_obj_remove_style_all(line);
+            lv_obj_set_size(line, INNER_W, 1);
+            lv_obj_set_pos(line, 0, y + ROW_H - 8);
+            lv_obj_set_style_bg_color(line, lv_color_hex(COL_BORDER), 0);
+            lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
+        }
+    }
+    return y;
+}
+
+// Today and tomorrow, one bar an hour: green the cheapest, red the dearest, amber
+// between; the hours gone are faded and this hour is marked.
+static void bar_chart(lv_obj_t *card, const hub_panel_tile_t *t, int y)
+{
+    uint16_t lo = 0xffff, hi = 0;
+    for (int b = 0; b < t->bar_count; b++) {
+        if (!t->bars[b]) continue;
+        if (t->bars[b] < lo) lo = t->bars[b];
+        if (t->bars[b] > hi) hi = t->bars[b];
+    }
+    if (!hi) return;
+    const int day_gap = 18, slot = (INNER_W - day_gap) / HUB_PANEL_BARS, bw = slot - 3;
+    int top = y + 26;   // under the day captions
+    for (int d = 0; d < 2 && d * 24 < t->bar_count; d++) {
+        lv_obj_t *c = ui_caption(card, d ? "TOMORROW" : "TODAY");
+        lv_obj_set_pos(c, d * (24 * slot + day_gap), y);
+    }
+    for (int b = 0; b < t->bar_count; b++) {
+        int x = b * slot + (b >= 24 ? day_gap : 0);
+        if (b % 6 == 0) {
+            char h[4];
+            snprintf(h, sizeof(h), "%02d", b % 24);
+            lv_obj_t *hl = ui_label(card, g_font_14, COL_DIM, h);
+            lv_obj_set_pos(hl, x, top + CHART_H + 6);
+        }
+        if (!t->bars[b]) continue;
+        uint32_t col = lo == hi ? COL_ACCENT2 : t->bars[b] == lo ? COL_GOOD : t->bars[b] == hi ? COL_BAD : COL_WARN;
+        int h = 8 + (CHART_H - 8) * t->bars[b] / hi;
+        lv_obj_t *bar = lv_obj_create(card);
+        lv_obj_remove_style_all(bar);
+        lv_obj_set_size(bar, bw, h);
+        lv_obj_set_pos(bar, x, top + CHART_H - h);
+        lv_obj_set_style_radius(bar, 3, 0);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(col), 0);
+        lv_obj_set_style_bg_opa(bar, b < t->bar_now ? LV_OPA_30 : LV_OPA_COVER, 0);
+        if (b == t->bar_now) {
+            lv_obj_set_style_border_color(bar, lv_color_white(), 0);
+            lv_obj_set_style_border_width(bar, 2, 0);
+        }
+    }
+}
+
+static void game_cb(lv_event_t *e)
+{
+    uint32_t appid = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    games_launch(appid);
+    close_detail();
+}
+
+// The game being played, then the recent games; a tap starts one on the PC.
+static int games_list(lv_obj_t *card, int y)
+{
+    char buf[48];
+    if (g_steam.playing) {
+        lv_obj_t *c = ui_caption(card, "PLAYING NOW");
+        lv_obj_set_pos(c, 0, y);
+        lv_obj_t *n = ui_label(card, g_font_24, COL_DATA3, g_steam.now.name);
+        lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(n, INNER_W);
+        lv_obj_set_pos(n, 0, y + 24);
+        y += 70;
+    }
+    int shown = 0;
+    for (int g = 0; g < g_steam.recent_count && shown < 5; g++) {
+        const hub_game_t *gm = &g_steam.recent[g];
+        if (g_steam.playing && gm->appid == g_steam.now.appid) continue;
+        if (!shown) {
+            lv_obj_t *c = ui_caption(card, "RECENT  tap to play");
+            lv_obj_set_pos(c, 0, y);
+            y += 26;
+        }
+        lv_obj_t *b = lv_button_create(card);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_size(b, INNER_W, 48);
+        lv_obj_set_pos(b, 0, y);
+        lv_obj_set_style_radius(b, 12, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(COL_CARD_HI), 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(COL_PRESSED), LV_STATE_PRESSED);
+        lv_obj_set_style_pad_hor(b, 14, 0);
+        lv_obj_add_event_cb(b, game_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)gm->appid);
+        lv_obj_t *n = ui_label(b, g_font_20, COL_TEXT, gm->name);
+        lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(n, INNER_W - 180);
+        lv_obj_align(n, LV_ALIGN_LEFT_MID, 0, 0);
+        games_fmt_ago(buf, sizeof(buf), gm->last);
+        lv_obj_t *a = ui_label(b, g_font_16, COL_MUTED, buf);
+        lv_obj_align(a, LV_ALIGN_RIGHT_MID, 0, 0);
+        y += 56;
+        shown++;
+    }
+    if (!g_steam.playing && !shown) {
+        lv_obj_t *m = ui_label(card, g_font_20, COL_MUTED, g_steam.valid ? "No recent games" : "Waiting for the PC");
+        lv_obj_set_pos(m, 0, y);
+        y += 40;
+    }
+    return y;
+}
+
 static void open_detail(panel_t *p, int i)
 {
     close_detail();
@@ -156,6 +288,7 @@ static void open_detail(panel_t *p, int i)
     s_power = s_bri = s_kel = NULL;
     const hub_panel_tile_t *t = &p->tiles[i];
     bool tv = strcmp(t->detail, "tv") == 0;
+    bool list = strcmp(t->detail, "list") == 0, games = strcmp(t->detail, "games") == 0;
 
     s_modal = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_modal);
@@ -170,15 +303,36 @@ static void open_detail(panel_t *p, int i)
     lv_obj_center(card);
     lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(card, lv_color_hex(COL_CARD), LV_STATE_PRESSED);   // a card, not a button
 
     char glyph[5];
-    lv_obj_t *ic = ui_label(card, g_icon_32, COL_ACCENT, ui_icon_by_name(t->icon, glyph));
+    lv_obj_t *ic = ui_label(card, g_icon_32, list || games ? t->color : COL_ACCENT, ui_icon_by_name(t->icon, glyph));
     lv_obj_set_pos(ic, 0, 0);
     lv_obj_t *title = ui_label(card, g_font_24, COL_TEXT, t->label);
     lv_obj_set_pos(title, 44, 2);
     lv_obj_t *x = round_button(card, 44, 44, ICON_CLOSE, g_icon_24, NULL);
     lv_obj_align(x, LV_ALIGN_TOP_RIGHT, 0, -6);
     lv_obj_add_event_cb(x, (lv_event_cb_t)close_detail, LV_EVENT_CLICKED, NULL);
+
+    if (list || games) {
+        int y = list ? list_rows(card, t, 64) : games_list(card, 64);
+        if (list && t->bar_count) {
+            bar_chart(card, t, y + 10);
+            y += 10 + 26 + CHART_H + 28;
+        }
+        // Grow to the content, up to the screen less a margin; past that it scrolls.
+        // y is where a next row would go: less the gap under the last row.
+        if (list && !t->bar_count) y -= 14;
+        if (games) y -= 8;
+        int h = y + 32 + 2;
+        if (h > 456) {
+            h = 456;
+            lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+        }
+        lv_obj_set_height(card, h);
+        lv_obj_center(card);
+        return;
+    }
 
     if (!tv) {
         s_power = lv_button_create(card);
@@ -307,6 +461,8 @@ static void build(panel_t *p, int idx)
 static void create(lv_obj_t *page, int idx, const char *empty_text)
 {
     panel_t *p = &s_panels[idx];
+    p->tiles = heap_caps_calloc(HUB_MAX_PANEL, sizeof(hub_panel_tile_t), MALLOC_CAP_SPIRAM);
+    if (!p->tiles) return;   // no grid: panel_set leaves this panel alone
     p->grid = lv_obj_create(page);
     lv_obj_remove_style_all(p->grid);
     lv_obj_set_size(p->grid, LV_PCT(100), LV_PCT(100));
@@ -329,8 +485,12 @@ void panel_set(const char *name, const hub_panel_tile_t *tiles, int n)
         if (strcmp(p->name, name) != 0 || !p->grid) continue;
         bool same = n == p->count;
         for (int i = 0; same && i < n; i++) {
-            same = strcmp(tiles[i].label, p->tiles[i].label) == 0 && tiles[i].tap == p->tiles[i].tap;
+            same = strcmp(tiles[i].label, p->tiles[i].label) == 0 && tiles[i].tap == p->tiles[i].tap &&
+                   strcmp(tiles[i].detail, p->tiles[i].detail) == 0;   // whether a tap opens it
         }
+        // An open list shows the tile's rows as they were: open it again when they change.
+        bool reopen = s_modal && s_mp == p && s_mi < n && strcmp(p->tiles[s_mi].detail, "list") == 0 &&
+                      memcmp(&p->tiles[s_mi], &tiles[s_mi], sizeof(hub_panel_tile_t)) != 0;
         memcpy(p->tiles, tiles, sizeof(hub_panel_tile_t) * n);
         p->count = n;
         if (same && n) {
@@ -340,5 +500,6 @@ void panel_set(const char *name, const hub_panel_tile_t *tiles, int n)
             build(p, idx);
         }
         if (s_modal && s_mp == p) sync_detail();
+        if (reopen && s_modal) open_detail(p, s_mi);
     }
 }

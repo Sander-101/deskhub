@@ -195,6 +195,7 @@ class Companion:
                 log.info("Steam Web API: friends and playtime on")
         self.steam = (Steam(custom=custom, use_steam=use_steam, web=web)
                       if use_steam or custom.games else None)
+        self.ha.steam = self.steam   # a games tile on the Home Assistant page
         self.steam_msg = None
         self.net = self._new_net(cfg)
         self.net_msg = None

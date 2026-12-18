@@ -203,7 +203,10 @@ static void on_apps(const cJSON *m)
 // Home Assistant / Lab tiles, see ui_panel.c.
 static void on_panel(const cJSON *m)
 {
-    static hub_panel_tile_t tiles[HUB_MAX_PANEL];
+    // A tile with its list and chart is ~400 bytes, so the tiles live in PSRAM.
+    static hub_panel_tile_t *tiles;
+    if (!tiles) tiles = heap_caps_calloc(HUB_MAX_PANEL, sizeof(*tiles), MALLOC_CAP_SPIRAM);
+    if (!tiles) return;
     char name[8];
     copy_str(name, sizeof(name), m, "page");
     int n = 0;
@@ -223,6 +226,21 @@ static void on_panel(const cJSON *m)
         t->k = (uint16_t)get_num(it, "k", 0);
         t->kmin = (uint16_t)get_num(it, "kmin", 0);
         t->kmax = (uint16_t)get_num(it, "kmax", 0);
+        const cJSON *r;
+        cJSON_ArrayForEach(r, cJSON_GetObjectItemCaseSensitive(it, "rows")) {
+            if (t->row_count >= HUB_PANEL_ROWS) break;
+            hub_panel_row_t *row = &t->rows[t->row_count++];
+            copy_str(row->label, sizeof(row->label), r, "l");
+            copy_str(row->value, sizeof(row->value), r, "v");
+            row->on = get_bool(r, "on");
+        }
+        const cJSON *b;
+        cJSON_ArrayForEach(b, cJSON_GetObjectItemCaseSensitive(it, "bars")) {
+            if (t->bar_count >= HUB_PANEL_BARS) break;
+            double v = cJSON_IsNumber(b) ? b->valuedouble : 0;
+            t->bars[t->bar_count++] = (uint16_t)(v < 0 ? 0 : v > 65535 ? 65535 : v);
+        }
+        t->bar_now = (int8_t)get_num(it, "now", -1);
     }
     display_lock();
     ui_set_panel(name, tiles, n);

@@ -86,6 +86,26 @@ grid = [
 # label = "TV"
 # remote = "remote.tv"
 #
+# Several door or window sensors in one tile: lit while any is open, a tap lists them.
+# [[homeassistant.tiles]]
+# label = "Windows"
+# group = [
+#   { entity = "binary_sensor.kitchen_window", label = "Kitchen" },
+#   { entity = "binary_sensor.balcony_window", label = "Balcony" },
+# ]
+# A person tile opens where they are: the address (needs the Home Assistant app's
+# Geocoded location sensor on that phone), how far from home, and the phone's battery.
+# A sensor with `chart = true` opens today and tomorrow hour by hour, from Home
+# Assistant's history. Hours to come repeat the same hour a week earlier, so this
+# suits a price with a weekly timetable (day, night, peak), not a market price.
+# [[homeassistant.tiles]]
+# entity = "sensor.electricity_price"
+# chart = true
+# The Games page as a tile: the game being played, a tap lists recent games to start.
+# [[homeassistant.tiles]]
+# games = true
+# label = "Games"
+#
 # Lab page: Proxmox nodes, services, backups and storage from ORBIIT, plus Pi-hole.
 # [lab]
 # orbiit = "https://orbiit.home"

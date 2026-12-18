@@ -1,7 +1,7 @@
 // Media: whatever Windows reports as the current media session
 // (Spotify, YouTube in a browser, etc.), with cover art and controls.
-// With a Plex or Jellyfin server set up, the page splits: this PC on the left,
-// the server on the right (its session, or the server and its library while nothing plays).
+// While a Plex or Jellyfin server plays something, the page splits: this PC on the
+// left, the server's session on the right. Otherwise the PC has the whole page.
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -311,6 +311,13 @@ static void split_create(lv_obj_t *page)
     lv_obj_add_flag(s_split, LV_OBJ_FLAG_HIDDEN);
 }
 
+// The server's half shows only while something plays there (the TV, a phone);
+// otherwise this PC has the whole page.
+static bool split_on(void)
+{
+    return g_server.configured && g_server.now.active;
+}
+
 static void split_refresh_pc(void)
 {
     row_fill(&s_rows[0], &g_media, g_media.active ? g_media.source : "This PC",
@@ -321,8 +328,8 @@ static void split_refresh_pc(void)
 void media_refresh_server(void)
 {
     if (!s_split) return;
-    if (!g_server.configured) {
-        media_refresh();   // back to the PC-only page
+    if (!split_on()) {
+        if (!lv_obj_has_flag(s_split, LV_OBJ_FLAG_HIDDEN)) media_refresh();   // back to the PC-only page
         return;
     }
     const hub_server_t *s = &g_server;
@@ -445,7 +452,7 @@ static void show_pos(void)
 void media_refresh(void)
 {
     const hub_media_t *m = &g_media;
-    if (g_server.configured) {
+    if (split_on()) {
         lv_obj_add_flag(s_body, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_empty, LV_OBJ_FLAG_HIDDEN);
         if (lv_obj_has_flag(s_split, LV_OBJ_FLAG_HIDDEN)) {

@@ -148,6 +148,13 @@ typedef struct {
 
 // Home Assistant page tiles.
 #define HUB_MAX_PANEL 12
+#define HUB_PANEL_ROWS 6     // lines in a tile's list (windows, a person's place, a price)
+#define HUB_PANEL_BARS 48    // a price chart: today and tomorrow, one bar per hour
+typedef struct {
+    char label[24];
+    char value[40];
+    bool on;                 // lit in the tile's colour (an open window, a cheaper hour)
+} hub_panel_row_t;
 typedef struct {
     char label[24];
     char value[24];
@@ -155,9 +162,13 @@ typedef struct {
     uint32_t color;
     bool on;     // lit in its colour
     bool tap;    // tapping sends it back to the PC
-    char detail[8];        // "light" or "tv": a tap opens controls instead
+    char detail[8];        // "light", "tv", "list" or "games": a tap opens it instead
     uint8_t bri;           // light: brightness 0-100 %
     uint16_t k, kmin, kmax; // light: white tone now and its range, Kelvin (0 = none)
+    uint8_t row_count, bar_count;
+    int8_t bar_now;        // the bar of this hour, -1 = none
+    hub_panel_row_t rows[HUB_PANEL_ROWS];
+    uint16_t bars[HUB_PANEL_BARS];   // 1/10000 of the unit (a price: 0.1285 -> 1285)
 } hub_panel_tile_t;
 typedef struct {
     uint32_t color;
