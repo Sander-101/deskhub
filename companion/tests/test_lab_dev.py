@@ -58,6 +58,8 @@ def test_lab_from_orbiit():
     assert m["facts"][0] == {"l": "Backups (PBS)", "v": "18 h ago", "state": "ok"}
     assert m["facts"][1]["v"] == "6 healthy"
     assert m["storage"][0]["n"] == "big · sun"
+    hidden = Lab({"lab": {"hide": ["immich", "Bazarr*"]}})._from_orbiit(d)
+    assert [s["n"] for s in hidden["services"]] == ["Sonarr", "Proxmox Backup", "Scrutiny"]
 
 
 class FakeResp:

@@ -17,6 +17,7 @@ config.toml:
     [mirror]
     url = "http://192.168.1.105:8090/kaader"
 """
+import fnmatch
 import hashlib
 import logging
 import ssl
@@ -201,6 +202,9 @@ class Lab:
         lab = cfg.get("lab") or {}
         self.orbiit = str(lab.get("orbiit", "")).rstrip("/")
         self.pihole = str(lab.get("pihole", "")).rstrip("/")
+        # Services left off the Lab page (and out of the alarm): names or
+        # patterns like "Swiparr*", case doesn't matter.
+        self.hide = [str(h).lower() for h in lab.get("hide") or []]
         self.msg = None
         self._orbiit = None      # httpx client with the session cookie
         self._sid = ""
@@ -253,7 +257,10 @@ class Lab:
                                       "cpu": self._pct(self._stat(n, "CPU")), "mem": self._pct(self._stat(n, "MEM")),
                                       "guests": latin(guests, 23)})
                     continue
-                services.append({"n": latin(it.get("n", "?"), 19), "state": it.get("state") or ""})
+                name = str(it.get("n", "?"))
+                if any(fnmatch.fnmatchcase(name.lower(), h) for h in self.hide):
+                    continue
+                services.append({"n": latin(name, 19), "state": it.get("state") or ""})
         bad = [x for x in services + nodes if x["state"] in ("down", "auth", "conf", "rate")]
         warn = [x for x in services if x["state"] == "warn"]
         ok = sum(1 for x in services if x["state"] in ("ok", "idle"))
@@ -261,7 +268,7 @@ class Lab:
         order = {"down": 0, "auth": 0, "conf": 0, "rate": 0, "warn": 1}
         services.sort(key=lambda x: order.get(x["state"], 2))
         if len(services) > 36:
-            services = services[:35] + [{"n": f"+{len(services) - 35} more", "state": "idle"}]
+            services = services[:35] + [{"n": f"+{len(services) - 35} more", "state": ""}]
         summary = f"{len(bad)} broken" if bad else f"{ok} OK" + (f" · {len(warn)} warn" if warn else "")
 
         facts = []

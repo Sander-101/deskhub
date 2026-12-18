@@ -63,7 +63,7 @@ def send_over_wifi(image: pathlib.Path, host: str, token: str, post=httpx.post) 
     try:
         r = post(f"http://{host}/firmware", params={"token": token}, content=image.read_bytes(),
                  headers={"Content-Type": "application/octet-stream"},
-                 timeout=httpx.Timeout(10, read=180))
+                 timeout=httpx.Timeout(10, read=180, write=180))   # the board reads the image only after Install is tapped
     except httpx.HTTPError:
         return UNREACHABLE
     if r.status_code == 200:

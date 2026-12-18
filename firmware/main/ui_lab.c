@@ -29,7 +29,8 @@ static uint32_t state_color(const char *st)
 {
     if (!strcmp(st, "ok")) return COL_GOOD;
     if (!strcmp(st, "warn") || !strcmp(st, "rate")) return COL_WARN;
-    if (!strcmp(st, "idle") || !st[0]) return COL_DIM;
+    if (!strcmp(st, "idle")) return COL_GOOD;   // running, nothing happening: drawn as a ring
+    if (!st[0]) return COL_DIM;
     return COL_BAD;   // down, auth, conf
 }
 
@@ -175,7 +176,13 @@ void lab_refresh(const hub_lab_t *d)
         if (on) {
             lv_label_set_text(s_svc_name[i], d->services[i].name);
             uint32_t c = state_color(d->services[i].state);
+            bool idle = !strcmp(d->services[i].state, "idle");
+            // Idle (Jellyfin with nobody watching, qBittorrent with nothing to
+            // fetch) is a green ring: works, but grey would read as "off".
             lv_obj_set_style_bg_color(s_svc_dot[i], lv_color_hex(c), 0);
+            lv_obj_set_style_bg_opa(s_svc_dot[i], idle ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+            lv_obj_set_style_border_color(s_svc_dot[i], lv_color_hex(c), 0);
+            lv_obj_set_style_border_width(s_svc_dot[i], idle ? 2 : 0, 0);
             lv_obj_set_style_text_color(s_svc_name[i], lv_color_hex(c == COL_GOOD ? COL_TEXT : c), 0);
             lv_obj_remove_flag(s_svc_dot[i], LV_OBJ_FLAG_HIDDEN);
             lv_obj_remove_flag(s_svc_name[i], LV_OBJ_FLAG_HIDDEN);

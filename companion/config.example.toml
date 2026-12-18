@@ -90,6 +90,9 @@ grid = [
 # [lab]
 # orbiit = "https://orbiit.home"
 # pihole = "http://192.168.1.10"
+# Services to leave off the Lab page (and out of the alarm bar): names or
+# patterns, case doesn't matter.
+# hide = ["Swiparr*", "SLZB*"]
 # The Pi-hole also gets its own view on the Stats page (PC | Internet | Pi-hole):
 # Pi-hole's four boxes, the last 24 hours, top blocked domains and clients, and a
 # Pause 5 min button. Name the addresses Pi-hole can't name itself:
