@@ -260,6 +260,7 @@ typedef struct {
     char title[64];
     char detail[128];
     char project[48];
+    bool remote;        // on another machine: no "Show on PC"
 } hub_alert_t;
 
 // Steam: the game being played and recently played games.
