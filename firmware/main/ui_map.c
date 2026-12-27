@@ -247,6 +247,8 @@ void map_refresh(void)
 {
     if (!s_core) return;
     bool on = g_pc_online && g_map.valid && g_map.active;
+    // A session on another machine (Remote Control on a server) shows that machine.
+    lv_label_set_text(s_core_lbl, on && g_map.device[0] ? g_map.device : "CLAUDE");
     time_t now = time(NULL);
     int newest = -1;
     for (int i = 0; i < HUB_MAP_STATIONS; i++) {

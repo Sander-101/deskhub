@@ -343,6 +343,7 @@ typedef struct {
     bool valid;
     bool active;                       // a session ran in the last 30 minutes
     char project[40];                  // its folder name
+    char device[16];                   // machine it runs on, "" = the PC (shows "CLAUDE")
     char state[16];                    // "working" | "permission" | "input" | "idle"
     time_t at[HUB_MAP_STATIONS];       // when each station was last used, 0 = not yet
     int count[HUB_MAP_STATIONS];       // how often, this session

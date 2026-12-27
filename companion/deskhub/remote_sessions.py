@@ -52,14 +52,15 @@ def project_name(name: str, d: dict) -> str:
     return name if not base or base == name else f"{name}: {base}"
 
 
-def mirror(name: str, snap: dict, root: pathlib.Path = ROOT):
-    """Make root's "<name>~*.json" files match the snapshot."""
+def mirror(name: str, snap: dict, root: pathlib.Path = ROOT, device: str = ""):
+    """Make root's "<name>__*.json" files match the snapshot. device is what the work
+    map shows in its centre for these sessions (default: the name)."""
     root.mkdir(parents=True, exist_ok=True)
     keep = set()
     for sid, d in snap.items():
         if not isinstance(d, dict) or not str(sid).replace("-", "").isalnum():
             continue
-        d = dict(d, project=project_name(name, d), pids=[], host=name)
+        d = dict(d, project=project_name(name, d), pids=[], host=name, device=device or name)
         path = root / f"{name}{SEP}{sid}.json"
         keep.add(path.name)
         text = json.dumps(d)
@@ -84,6 +85,7 @@ class RemoteSessions:
         self.name = str(conf["name"])
         self.host = str(conf["host"])
         self.key = os.path.expanduser(str(conf.get("key") or ""))
+        self.device = str(conf.get("device") or self.name)
         self.root = root
         self.connected = False
 
@@ -111,7 +113,7 @@ class RemoteSessions:
                     log.info("remote sessions: connected to %s (%s)", self.name, self.host)
                     self.connected = True
                 if isinstance(snap, dict):
-                    mirror(self.name, snap, self.root)
+                    mirror(self.name, snap, self.root, self.device)
             err = (p.stderr.read() or "").strip().splitlines()
         if err:
             log.warning("remote sessions %s: %s", self.name, err[-1])

@@ -767,6 +767,7 @@ static void on_map(const cJSON *m)
     g.valid = true;
     g.active = get_bool(m, "active");
     copy_str(g.project, sizeof(g.project), m, "project");
+    copy_str(g.device, sizeof(g.device), m, "device");
     copy_str(g.state, sizeof(g.state), m, "state");
     int i = 0;
     const cJSON *it;

@@ -49,6 +49,8 @@ def build_message(sid: str | None, rec: dict | None) -> dict:
         "session": (sid or "")[:8],
         "project": ascii_fold(str(rec.get("project") or ""), 39),
         "state": str(rec.get("state") or ""),
+        # The machine it runs on, for the centre of the map ("LXC 122"); "" = this PC.
+        "device": ascii_fold(str(rec.get("device") or ""), 12),
         "at": at,
         "count": count,
         "err": err,

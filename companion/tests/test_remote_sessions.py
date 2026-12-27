@@ -9,6 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from deskhub import remote_sessions as rs
 from deskhub import session_stream as ss
 from deskhub.claude_alerts import ClaudeAlerts
+from deskhub.claude_map import build_message
 
 
 def _state(state="permission", cwd="/home/claude/labor/.claude/worktrees/abc", age=0):
@@ -45,6 +46,15 @@ def test_alert_from_remote_session():
         msg = alerts.poll()
         assert msg["id"] == "labor__s1" and msg["kind"] == "permission" and msg["project"] == "labor"
         assert msg["remote"] is True
+
+
+def test_map_centre_shows_the_device():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        rs.mirror("labor", {"s1": _state("working")}, root, device="LXC 122")
+        d = json.loads((root / "labor__s1.json").read_text())
+        assert build_message("s1", d)["device"] == "LXC 122"
+        assert build_message("s1", _state("working"))["device"] == ""   # this PC: "CLAUDE"
 
 
 def test_stream_snapshot_skips_old_and_broken():
