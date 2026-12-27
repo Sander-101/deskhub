@@ -210,6 +210,14 @@ live_limits = true
 alerts = true
 # A session that finished its turn alerts once it has waited this many seconds.
 idle_alert_seconds = 30
+# Claude Code on another machine (Remote Control on a home server): its sessions show
+# on the Claude page, the work map and the alerts next to this PC's, while this PC is
+# on. Over ssh with a key that may only run session_stream.py; setup in
+# deskhub/remote_sessions.py.
+# [[claude.remote]]
+# name = "server"
+# host = "claude@192.168.1.48"
+# key = "~/.ssh/deskhub_server"
 
 [codex]
 # Optional: path to your Codex data folder. Leave blank for ~/.codex (or $CODEX_HOME).

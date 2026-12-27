@@ -75,7 +75,8 @@ class ClaudeAlerts:
             title, detail = generic, "" if kind == "permission" else "Finished. Waiting for your reply"
         return {"type": "alert", "id": sid, "kind": kind, "agent": "claude",
                 "title": ascii_fold(title, 60), "detail": ascii_fold(detail, 120),
-                "project": ascii_fold(d.get("project"), 40)}
+                "project": ascii_fold(d.get("project"), 40),
+                "remote": bool(d.get("host"))}   # another machine's session (remote_sessions.py)
 
     def _mark_seen(self):
         """Opening a session in the desktop app (or its terminal) fires no hook, so

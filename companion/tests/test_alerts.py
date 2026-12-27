@@ -148,7 +148,7 @@ put("a", "permission", age=20, message="Claude needs your permission to use Bash
 m = a.poll()
 check(m == {"type": "alert", "id": "a", "kind": "permission", "agent": "claude",
             "title": "Claude needs your permission to use Bash", "detail": "",
-            "project": "alpha"}, f"permission alert: {m}")
+            "project": "alpha", "remote": False}, f"permission alert: {m}")
 check(a.poll() is None, "unchanged alert is not resent")
 
 put("b", "input", age=5, project="beta")

@@ -1,0 +1,135 @@
+"""Claude Code sessions on another machine on the board, next to this PC's own.
+
+For Remote Control on a home server: Claude works there (from the phone, with the
+PC off), and while the PC is on the board shows those sessions too.
+
+config.toml:
+
+    [[claude.remote]]
+    name = "labor"                       # shown with the project
+    host = "claude@192.168.1.48"         # ssh user@address
+    key = "~/.ssh/deskhub_labor"         # a key that may only run session_stream.py
+
+On that machine, hook_bridge.py keeps the session states (`deskhub-setup` style:
+`python3 install_claude.py hooks`) and session_stream.py sends them. Its
+~/.ssh/authorized_keys pins the key to that one command:
+
+    restrict,command="python3 ~/.deskhub/session_stream.py" ssh-ed25519 AAAA... deskhub
+
+This keeps one ssh connection open and copies each session into this PC's
+~/.deskhub/claude_sessions/ as "<name>__<id>.json", so the Claude page, the work map
+and the alerts read them like local ones. "Show on PC" can't bring a window of
+another machine to the front, so those sessions have no process ids.
+"""
+import json
+import logging
+import os
+import pathlib
+import subprocess
+import threading
+import time
+
+log = logging.getLogger(__name__)
+
+ROOT = pathlib.Path.home() / ".deskhub" / "claude_sessions"
+SEP = "__"   # the board keeps only letters, digits, - and _ of an alert's id
+
+
+def remotes(cfg: dict) -> list[dict]:
+    out = []
+    for r in (cfg.get("claude") or {}).get("remote") or []:
+        if isinstance(r, dict) and r.get("name") and r.get("host"):
+            out.append(r)
+    return out
+
+
+def project_name(name: str, d: dict) -> str:
+    """"labor" for a session in a worktree of the labor repo on the "labor" machine;
+    "labor: deskhub" for another folder there."""
+    cwd = str(d.get("cwd") or "")
+    base = cwd.split("/.claude/worktrees/")[0].rstrip("/").rsplit("/", 1)[-1] if cwd else ""
+    base = base or str(d.get("project") or "")
+    return name if not base or base == name else f"{name}: {base}"
+
+
+def mirror(name: str, snap: dict, root: pathlib.Path = ROOT):
+    """Make root's "<name>~*.json" files match the snapshot."""
+    root.mkdir(parents=True, exist_ok=True)
+    keep = set()
+    for sid, d in snap.items():
+        if not isinstance(d, dict) or not str(sid).replace("-", "").isalnum():
+            continue
+        d = dict(d, project=project_name(name, d), pids=[], host=name)
+        path = root / f"{name}{SEP}{sid}.json"
+        keep.add(path.name)
+        text = json.dumps(d)
+        try:
+            if path.exists() and path.read_text(encoding="utf-8") == text:
+                continue
+        except OSError:
+            pass
+        tmp = path.with_suffix(".tmp")   # not *.json: readers never see half a file
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    for p in root.glob(f"{name}{SEP}*.json"):
+        if p.name not in keep:
+            p.unlink(missing_ok=True)
+
+
+class RemoteSessions:
+    """One thread per machine: ssh in, read snapshot lines, mirror them; reconnect
+    with a growing pause when the link drops (the server reboots, the PC sleeps)."""
+
+    def __init__(self, conf: dict, root: pathlib.Path = ROOT):
+        self.name = str(conf["name"])
+        self.host = str(conf["host"])
+        self.key = os.path.expanduser(str(conf.get("key") or ""))
+        self.root = root
+        self.connected = False
+
+    def command(self) -> list[str]:
+        cmd = ["ssh",
+               "-o", "BatchMode=yes",                  # never ask for a password
+               "-o", "ConnectTimeout=10",
+               "-o", "ServerAliveInterval=15",         # notice a dead link within ~45 s
+               "-o", "ServerAliveCountMax=3",
+               "-o", "StrictHostKeyChecking=accept-new"]   # learn the host key once, then hold it
+        if self.key:
+            cmd += ["-i", self.key, "-o", "IdentitiesOnly=yes"]   # only this key, not the agent's
+        # The key's authorized_keys line picks the command; this one is for a key without it.
+        return cmd + [self.host, "python3 ~/.deskhub/session_stream.py"]
+
+    def run_once(self):
+        with subprocess.Popen(self.command(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              stdin=subprocess.DEVNULL, text=True) as p:
+            for line in p.stdout:
+                try:
+                    snap = json.loads(line)
+                except ValueError:
+                    continue
+                if not self.connected:
+                    log.info("remote sessions: connected to %s (%s)", self.name, self.host)
+                    self.connected = True
+                if isinstance(snap, dict):
+                    mirror(self.name, snap, self.root)
+            err = (p.stderr.read() or "").strip().splitlines()
+        if err:
+            log.warning("remote sessions %s: %s", self.name, err[-1])
+
+    def loop(self):
+        pause = 5
+        while True:
+            started = time.time()
+            try:
+                self.run_once()
+            except Exception as e:
+                log.warning("remote sessions %s: %s", self.name, e)
+            if self.connected:
+                log.info("remote sessions: %s disconnected", self.name)
+            self.connected = False
+            mirror(self.name, {}, self.root)   # its sessions are unknown now: leave them off the board
+            pause = 5 if time.time() - started > 60 else min(pause * 2, 300)
+            time.sleep(pause)
+
+    def start(self):
+        threading.Thread(target=self.loop, name=f"remote-{self.name}", daemon=True).start()

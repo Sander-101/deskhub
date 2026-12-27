@@ -753,6 +753,9 @@ class Companion:
             asyncio.create_task(self.steam_loop())
         if self.github:
             asyncio.create_task(self.github_loop())
+        from .remote_sessions import RemoteSessions, remotes
+        for conf in remotes(self.cfg):
+            RemoteSessions(conf).start()   # Claude Code sessions on a home server, see remote_sessions.py
         if self.ha.enabled:
             asyncio.create_task(self.panel_loop(self.ha, 3, "home assistant"))
         if self.lab.enabled:
