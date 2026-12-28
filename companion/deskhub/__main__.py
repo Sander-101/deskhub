@@ -755,7 +755,8 @@ class Companion:
             asyncio.create_task(self.github_loop())
         from .remote_sessions import RemoteSessions, remotes
         for conf in remotes(self.cfg):
-            RemoteSessions(conf).start()   # Claude Code sessions on a home server, see remote_sessions.py
+            # Claude Code sessions on a home server, see remote_sessions.py
+            RemoteSessions(conf, on_usage=self.claude.set_remote if self.claude else None).start()
         if self.ha.enabled:
             asyncio.create_task(self.panel_loop(self.ha, 3, "home assistant"))
         if self.lab.enabled:

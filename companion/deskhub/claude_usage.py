@@ -4,6 +4,9 @@ Claude Code writes one JSONL file per session under ~/.claude/projects/. Each
 assistant message carries the API `usage` object. Only token counts, model
 names and timestamps are read; message text is never looked at or sent.
 
+Claude Code sessions on another machine have their transcripts there. session_stream.py
+runs this file on that machine and sends usage_rows(); set_remote() adds them here.
+
 The transcript format is not a documented API, so this may need updating if
 Claude Code changes it.
 """
@@ -17,6 +20,7 @@ log = logging.getLogger(__name__)
 
 BLOCK = dt.timedelta(hours=5)
 HISTORY_DAYS = 7
+ROW_S = 5 * 60   # usage_rows() adds up the messages of this many seconds
 
 
 STATUS_FILE = pathlib.Path.home() / ".deskhub" / "claude_status.json"
@@ -57,6 +61,38 @@ class ClaudeUsage:
         self._seen: set[str] = set()
         # (timestamp, family, input, output, cache_create, cache_read)
         self._entries: list[tuple[dt.datetime, str, int, int, int, int]] = []
+        # Other machines' usage by name: the same, with the number of messages last.
+        self._remote: dict[str, list[tuple[dt.datetime, str, int, int, int, int, int]]] = {}
+
+    def usage_rows(self) -> list[list]:
+        """This machine's usage of the last HISTORY_DAYS for another machine's
+        set_remote(): [last message (unix s), model family, input, output,
+        cache_create, cache_read, messages], one row per ROW_S and family."""
+        self._scan()
+        horizon = time.time() - HISTORY_DAYS * 86400
+        rows: dict[tuple[int, str], list] = {}
+        for ts, fam, *counts in self._entries:
+            t = int(ts.timestamp())
+            if t < horizon:
+                continue
+            row = rows.setdefault((t // ROW_S, fam), [t, fam, 0, 0, 0, 0, 0])
+            row[0] = max(row[0], t)
+            for i, n in enumerate((*counts, 1), start=2):
+                row[i] += n
+        return [rows[k] for k in sorted(rows)]
+
+    def set_remote(self, name: str, rows):
+        """Replace the usage of the machine called name with its usage_rows()."""
+        out = []
+        for r in rows if isinstance(rows, list) else []:
+            try:
+                t, fam, *counts = r
+                inp, outp, cc, cr, msgs = (max(0, int(n)) for n in counts)
+                out.append((dt.datetime.fromtimestamp(float(t), dt.timezone.utc), _model_family(str(fam)),
+                            inp, outp, cc, cr, msgs))
+            except (TypeError, ValueError, OverflowError, OSError):
+                continue
+        self._remote[name] = out
 
     def _scan(self):
         if not self.root.is_dir():
@@ -114,11 +150,12 @@ class ClaudeUsage:
             int(u.get("cache_creation_input_tokens") or 0), int(u.get("cache_read_input_tokens") or 0),
         ))
 
-    def _current_block(self, now: dt.datetime):
+    @staticmethod
+    def _current_block(entries, now: dt.datetime):
         """Usage windows start at the hour of the first message after the previous
         window ended, and last five hours."""
         start = None
-        for e in self._entries:
+        for e in entries:
             if start is None or e[0] >= start + BLOCK:
                 start = e[0].replace(minute=0, second=0, microsecond=0)
         if start is None or now >= start + BLOCK:
@@ -144,6 +181,10 @@ class ClaudeUsage:
         now = dt.datetime.now(dt.timezone.utc)
         horizon = now - dt.timedelta(days=HISTORY_DAYS)
         self._entries = sorted(e for e in self._entries if e[0] >= horizon)
+        entries = [(*e, 1) for e in self._entries]
+        for rows in list(self._remote.values()):
+            entries += [e for e in rows if e[0] >= horizon]
+        entries.sort()
 
         local_today = dt.datetime.now().astimezone().date()
         days = [local_today - dt.timedelta(days=i) for i in range(HISTORY_DAYS - 1, -1, -1)]
@@ -151,7 +192,7 @@ class ClaudeUsage:
         today = {"tokens": 0, "output": 0, "messages": 0}
         models: dict[str, int] = {}
         last_hour = 0
-        for ts, fam, inp, out, cc, cr in self._entries:
+        for ts, fam, inp, out, cc, cr, msgs in entries:
             total = inp + out + cc + cr
             day = ts.astimezone().date()
             if day in per_day:
@@ -159,28 +200,28 @@ class ClaudeUsage:
             if day == local_today:
                 today["tokens"] += total
                 today["output"] += out
-                today["messages"] += 1
+                today["messages"] += msgs
                 models[fam] = models.get(fam, 0) + total
             if now - ts <= dt.timedelta(hours=1):
                 last_hour += total
 
         block = {"active": False}
-        start = self._current_block(now)
+        start = self._current_block(entries, now)
         if start is not None:
-            tokens = msgs = 0
-            for ts, _, inp, out, cc, cr in self._entries:
+            tokens = messages = 0
+            for ts, _, inp, out, cc, cr, msgs in entries:
                 if ts >= start:
                     tokens += inp + out + cc + cr
-                    msgs += 1
+                    messages += msgs
             block = {
                 "active": True,
                 "start": int(start.timestamp()),
                 "reset": int((start + BLOCK).timestamp()),
                 "tokens": tokens,
-                "messages": msgs,
+                "messages": messages,
             }
 
-        last = self._entries[-1][0] if self._entries else None
+        last = entries[-1][0] if entries else None
         return {
             "limits": self._limits(last),
             "type": "claude",
