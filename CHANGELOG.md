@@ -10,6 +10,16 @@ Group bullets under Added, Changed, Fixed or Removed, written for people using t
 
 ## [Unreleased]
 
+### Added
+
+- Claude Code sessions on another machine (`[[claude.remote]]`): their tokens count on the AI page and Home too. Copy `claude_usage.py` next to `session_stream.py` there.
+- The work map and alerts show the git branch of those sessions, to tell them apart.
+
+### Fixed
+
+- A Claude Code session that ended its turn with background commands still running shows as working, not as finished and waiting for you. Run `install_claude.py hooks` again.
+- The work map keeps showing a busy session when another one finishes later.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

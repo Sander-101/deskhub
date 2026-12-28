@@ -6,8 +6,8 @@ Claude Code runs this as a hook command with the hook's JSON on stdin:
 
 It records whether the session is working or waiting for you in
 ~/.deskhub/claude_sessions/<session_id>.json, for the companion to show on the
-board. Only the state, the project folder name, the notification text and, for
-the work map, which tools ran (name and kind) are stored, never prompts or tool input. It prints nothing and always exits 0, so it
+board. Only the state, the project folder name, its git branch, the notification text
+and, for the work map, which tools ran (name and kind) are stored, never prompts or tool input. It prints nothing and always exits 0, so it
 can't get in Claude Code's way.
 """
 import json
@@ -64,6 +64,27 @@ def tool_label(tool: str) -> str:
     return tool[:40]
 
 
+def git_branch(cwd: str) -> str:
+    """The branch checked out in cwd, or "". Reads .git itself: this runs on every
+    tool call, so it shouldn't start a git process each time."""
+    if not cwd:
+        return ""
+    here = pathlib.Path(cwd)
+    for folder in (here, *here.parents):
+        dot = folder / ".git"
+        try:
+            if dot.is_file():   # a worktree: the file says where its git data is
+                dot = folder / dot.read_text(encoding="utf-8").partition("gitdir:")[2].strip()
+            elif not dot.is_dir():
+                continue
+            head = (dot / "HEAD").read_text(encoding="utf-8").strip()
+        except (OSError, ValueError):
+            return ""
+        prefix = "ref: refs/heads/"
+        return head[len(prefix):][:80] if head.startswith(prefix) else ""
+    return ""
+
+
 def sessions_dir() -> pathlib.Path:
     return pathlib.Path.home() / ".deskhub" / "claude_sessions"
 
@@ -114,12 +135,20 @@ def record(event: str, data: dict):
     if event == "SessionEnd":
         path.unlink(missing_ok=True)
         return
+    # The record so far: the work map's steps come from earlier runs of this hook.
+    try:
+        old = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = {}
     state, message = "working", ""
+    background = 0
     tool = str(data.get("tool_name") or "")
     if event == "Notification":
         state = WAITING.get(data.get("notification_type"), "")
         if not state:
             return
+        if data.get("notification_type") == "idle_prompt" and old.get("background"):
+            return   # quiet because it waits for its own background work, not for you
         message = " ".join(str(data.get("message") or "").split())[:200]
     elif event == "PermissionRequest":
         # A permission dialog is showing (terminal and desktop app alike).
@@ -132,15 +161,15 @@ def record(event: str, data: dict):
     elif event == "Stop":
         # Finished its turn. The companion alerts once it has been idle a little
         # while (the desktop app never sends Claude Code's idle_prompt notification).
-        state = "idle"
+        # With background work still running it isn't finished: Claude Code wakes the
+        # session when that work ends.
+        tasks = data.get("background_tasks")
+        background = len(tasks) if isinstance(tasks, list) else 0
+        state = "working" if background else "idle"
     elif event not in ("UserPromptSubmit", "PostToolUse", "PostToolUseFailure"):
         return
     cwd = str(data.get("cwd") or "")
-    # The work map: which station each step touched, kept from earlier runs of this hook.
-    try:
-        old = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        old = {}
+    # The work map: which station each step touched.
     events = old.get("events") if isinstance(old.get("events"), list) else []
     counts = old.get("counts") if isinstance(old.get("counts"), dict) else {}
     step = None
@@ -161,7 +190,9 @@ def record(event: str, data: dict):
         "cwd": cwd,
         # Either slash, so a Windows path names its folder on any OS.
         "project": os.path.basename(cwd.replace("\\", "/").rstrip("/")),
+        "branch": git_branch(cwd),
         "message": message,
+        "background": background,   # tasks still running after the turn ended
         "updated": int(time.time()),
         "pids": ancestors(),
         "events": events,

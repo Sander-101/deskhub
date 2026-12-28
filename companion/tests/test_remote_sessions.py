@@ -20,6 +20,11 @@ def _state(state="permission", cwd="/home/claude/labor/.claude/worktrees/abc", a
 def test_project_names():
     assert rs.project_name("labor", _state()) == "labor"
     assert rs.project_name("labor", _state(cwd="/home/claude/deskhub")) == "labor: deskhub"
+    # The branch tells two sessions apart, unless it says nothing about the work.
+    wt = "/home/claude/labor/.claude/worktrees/abc/planner"
+    for branch, want in [("claude/klotsirong", "labor / klotsirong"), ("main", "labor"), ("", "labor"),
+                         ("worktree-bridge-cse_01", "labor")]:
+        assert rs.project_name("labor", {**_state(cwd=wt), "branch": branch}) == want
 
 
 def test_mirror_adds_updates_and_removes():

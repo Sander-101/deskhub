@@ -18,7 +18,8 @@ On that machine, hook_bridge.py keeps the session states (`deskhub-setup` style:
 
 This keeps one ssh connection open and copies each session into this PC's
 ~/.deskhub/claude_sessions/ as "<name>__<id>.json", so the Claude page, the work map
-and the alerts read them like local ones. "Show on PC" can't bring a window of
+and the alerts read them like local ones. The token counts that come along go to
+claude_usage.py, which adds them to this PC's. "Show on PC" can't bring a window of
 another machine to the front, so those sessions have no process ids.
 """
 import json
@@ -32,6 +33,7 @@ import time
 log = logging.getLogger(__name__)
 
 ROOT = pathlib.Path.home() / ".deskhub" / "claude_sessions"
+USAGE_KEY = "_usage"   # session_stream.py's token counts, next to the sessions
 SEP = "__"   # the board keeps only letters, digits, - and _ of an alert's id
 
 
@@ -44,12 +46,17 @@ def remotes(cfg: dict) -> list[dict]:
 
 
 def project_name(name: str, d: dict) -> str:
-    """"labor" for a session in a worktree of the labor repo on the "labor" machine;
-    "labor: deskhub" for another folder there."""
+    """"labor / fix-login" for a session on the branch claude/fix-login in a worktree of
+    the labor repo on the "labor" machine; "labor: deskhub" for another folder there.
+    main, and the branch a new worktree starts on, say nothing about the work: left out."""
     cwd = str(d.get("cwd") or "")
     base = cwd.split("/.claude/worktrees/")[0].rstrip("/").rsplit("/", 1)[-1] if cwd else ""
     base = base or str(d.get("project") or "")
-    return name if not base or base == name else f"{name}: {base}"
+    label = name if not base or base == name else f"{name}: {base}"
+    branch = str(d.get("branch") or "")
+    if branch in ("", "main", "master") or branch.startswith("worktree-"):
+        return label
+    return f"{label} / {branch.rsplit('/', 1)[-1]}"
 
 
 def mirror(name: str, snap: dict, root: pathlib.Path = ROOT, device: str = ""):
@@ -81,7 +88,8 @@ class RemoteSessions:
     """One thread per machine: ssh in, read snapshot lines, mirror them; reconnect
     with a growing pause when the link drops (the server reboots, the PC sleeps)."""
 
-    def __init__(self, conf: dict, root: pathlib.Path = ROOT):
+    def __init__(self, conf: dict, root: pathlib.Path = ROOT, on_usage=None):
+        self.on_usage = on_usage   # (name, rows) -> None, e.g. ClaudeUsage.set_remote
         self.name = str(conf["name"])
         self.host = str(conf["host"])
         self.key = os.path.expanduser(str(conf.get("key") or ""))
@@ -113,6 +121,9 @@ class RemoteSessions:
                     log.info("remote sessions: connected to %s (%s)", self.name, self.host)
                     self.connected = True
                 if isinstance(snap, dict):
+                    usage = snap.pop(USAGE_KEY, None)
+                    if usage is not None and self.on_usage:
+                        self.on_usage(self.name, usage)
                     mirror(self.name, snap, self.root, self.device)
             err = (p.stderr.read() or "").strip().splitlines()
         if err:

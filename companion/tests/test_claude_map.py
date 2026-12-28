@@ -94,6 +94,60 @@ msg = m.poll()
 check(msg["project"] == "labor" and msg["state"] == "working", f"newest session {msg}")
 check(len(msg["log"]) == 1 and sum(msg["count"]) == 1, "unknown stations dropped")
 
+# A busy session goes before one that finished later; an interrupted one doesn't stay on top.
+def pick(**sessions):
+    d = pathlib.Path(tempfile.mkdtemp())
+    for name, (state, age, background) in sessions.items():
+        (d / f"{name}.json").write_text(json.dumps(
+            {"state": state, "updated": time.time() - age, "background": background}))
+    got = ClaudeMap(root=d).latest()[0]
+    shutil.rmtree(d, ignore_errors=True)
+    return got
+
+
+check(pick(busy=("working", 300, 0), done=("idle", 5, 0)) == "busy", "busy before finished")
+check(pick(asks=("permission", 300, 0), done=("idle", 5, 0)) == "asks", "a question before finished")
+check(pick(a=("working", 60, 0), b=("working", 5, 0)) == "b", "of two busy ones the newest")
+check(pick(cut=("working", 1200, 0), done=("idle", 5, 0)) == "done", "interrupted: no steps for long")
+check(pick(bg=("working", 3600, 1), done=("idle", 5, 0)) == "bg", "background work stays on the map")
+check(pick(bg=("working", 3 * 3600, 1)) is None, "but not forever")
+
+# ---- background work and the branch ---------------------------------------------
+from deskhub.claude_alerts import ClaudeAlerts  # noqa: E402
+
+bg = {**base, "session_id": "bg1"}
+load = lambda: json.loads((tmp / "bg1.json").read_text())  # noqa: E731
+for p in tmp.glob("*.json"):
+    p.unlink()
+hb.record("Stop", {**bg, "background_tasks": [{"id": "1", "type": "shell", "status": "running",
+                                               "command": "node hunter2.js"}]})
+check(load()["state"] == "working" and load()["background"] == 1, f"still working {load()}")
+check("hunter2" not in json.dumps(load()), "the background command isn't stored")
+hb.record("Notification", {**bg, "notification_type": "idle_prompt", "message": "Claude is waiting"})
+check(load()["state"] == "working", "idle_prompt while background work runs isn't a question")
+alerts = ClaudeAlerts(root=tmp, idle_after=0)
+alerts.foreground_pid = lambda: 0
+check(alerts._pick() is None and not (alerts.poll() or {}).get("id"), "no alert while it runs")
+hb.record("Notification", {**bg, "notification_type": "permission_prompt", "message": "Claude needs you"})
+check(load()["state"] == "permission", "a real question still shows")
+hb.record("Stop", {**bg, "background_tasks": []})
+check(load()["state"] == "idle" and load()["background"] == 0, "done when nothing runs")
+check((alerts.poll() or {}).get("id") == "bg1", "and then it alerts")
+
+repo = pathlib.Path(tempfile.mkdtemp())
+(repo / ".git" / "worktrees" / "w").mkdir(parents=True)
+(repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+(repo / ".git" / "worktrees" / "w" / "HEAD").write_text("ref: refs/heads/claude/fix-login\n")
+(repo / "wt" / "sub").mkdir(parents=True)
+(repo / "wt" / ".git").write_text(f"gitdir: {repo / '.git' / 'worktrees' / 'w'}\n")
+check(hb.git_branch(str(repo)) == "main", "branch of a repo")
+check(hb.git_branch(str(repo / "wt" / "sub")) == "claude/fix-login", "branch of a worktree, from a subfolder")
+(repo / ".git" / "HEAD").write_text("0123abcd\n")
+check(hb.git_branch(str(repo)) == "" and hb.git_branch("") == "", "no branch")
+hb.record("Stop", {**bg, "cwd": str(repo / "wt")})
+check(load()["branch"] == "claude/fix-login", "branch stored")
+shutil.rmtree(repo, ignore_errors=True)
+
 shutil.rmtree(tmp, ignore_errors=True)
 print("\nPROBLEMS:" if problems else "\nOK", problems if problems else "")
 sys.exit(1 if problems else 0)

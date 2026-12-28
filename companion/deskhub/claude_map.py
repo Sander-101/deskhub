@@ -2,7 +2,7 @@
 
 hook_bridge.py (run by Claude Code hooks) keeps, per session, which kind of step
 ran last ("files", "shell", ...) and the tool's name. This picks the session that
-moved last and turns it into one message for the board:
+moved last, a busy one before a finished one, and turns it into one message for the board:
 
     {"type": "map", "active": true, "project": "deskhub", "state": "working",
      "at": [...], "count": [...], "log": [{"st": 2, "name": "Read", "t": 1765981234}]}
@@ -20,6 +20,8 @@ from .text import ascii_fold
 
 STATIONS = ["you", "model", "files", "shell", "network", "browser", "agents", "skills", "tasks", "tools"]
 FRESH_S = 30 * 60   # older sessions are not shown
+BACKGROUND_S = 2 * 3600   # ...unless background work runs: that can be quiet for long
+BUSY_S = 10 * 60    # no step for this long: probably interrupted, which fires no hook
 LOG_ROWS = 8
 
 
@@ -58,14 +60,19 @@ def build_message(sid: str | None, rec: dict | None) -> dict:
     }
 
 
+def is_busy(rec: dict, age: float) -> bool:
+    """Working or waiting for an answer, as opposed to finished."""
+    return rec.get("state") != "idle" and (age <= BUSY_S or bool(rec.get("background")))
+
+
 class ClaudeMap:
     def __init__(self, root: pathlib.Path | None = None):
         self.root = root or pathlib.Path.home() / ".deskhub" / "claude_sessions"
         self.msg: dict | None = None   # what the board was last sent
 
     def latest(self) -> tuple[str | None, dict | None]:
-        """The session updated most recently, within FRESH_S."""
-        best, best_sid = None, None
+        """The busy session updated most recently, else the finished one."""
+        best, best_sid, best_rank = None, None, None
         if not self.root.is_dir():
             return None, None
         now = time.time()
@@ -75,10 +82,12 @@ class ClaudeMap:
                 updated = float(d["updated"])
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-            if now - updated > FRESH_S:
+            age = now - updated
+            if age > (BACKGROUND_S if d.get("background") else FRESH_S):
                 continue
-            if best is None or updated > float(best["updated"]):
-                best, best_sid = d, p.stem
+            rank = (is_busy(d, age), updated)
+            if best_rank is None or rank > best_rank:
+                best, best_sid, best_rank = d, p.stem, rank
         return best_sid, best
 
     def poll(self) -> dict | None:
