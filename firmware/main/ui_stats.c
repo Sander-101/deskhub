@@ -51,12 +51,12 @@ static void make_gauge(lv_obj_t *page, int i)
     lv_obj_align(s_sub[i], LV_ALIGN_BOTTOM_MID, 0, 0);
 }
 
-#define VIEWS 3
+#define VIEWS 4
 static lv_obj_t *s_views[VIEWS], *s_switch, *s_seg[VIEWS];
 static int s_view;
-static bool s_has[VIEWS] = {true, false, false};   // PC always; Internet and Pi-hole when on
+static bool s_has[VIEWS] = {true, false, false, false};   // PC always; the others when on
 
-// Show the PC view (0), the Internet view (1) or the Pi-hole view (2).
+// Show the PC (0), Internet (1), Pi-hole (2) or VPN (3) view.
 void stats_set_view(int v)
 {
     if (!s_views[0]) return;
@@ -104,6 +104,14 @@ void stats_set_pihole_enabled(bool on)
     layout_switch();
 }
 
+// The VPN view appears once the companion sends VPN data.
+void stats_set_vpn_enabled(bool on)
+{
+    if (!s_switch || s_has[3] == on) return;
+    s_has[3] = on;
+    layout_switch();
+}
+
 static void seg_cb(lv_event_t *e)
 {
     stats_set_view((int)(intptr_t)lv_event_get_user_data(e));
@@ -121,7 +129,7 @@ static lv_obj_t *make_view(lv_obj_t *page)
 
 void stats_create(lv_obj_t *page)
 {
-    // Segmented switcher: PC | Internet.
+    // Segmented switcher: PC | Internet | Pi-hole | VPN.
     s_switch = lv_obj_create(page);
     lv_obj_remove_style_all(s_switch);
     lv_obj_set_size(s_switch, 2 * 128 + 8, SWITCH_H);
@@ -132,7 +140,7 @@ void stats_create(lv_obj_t *page)
     lv_obj_set_style_border_color(s_switch, lv_color_hex(COL_BORDER), 0);
     lv_obj_set_style_border_width(s_switch, 1, 0);
     lv_obj_remove_flag(s_switch, LV_OBJ_FLAG_SCROLLABLE);
-    static const char *labels[VIEWS] = {"PC", "Internet", "Pi-hole"};
+    static const char *labels[VIEWS] = {"PC", "Internet", "Pi-hole", "VPN"};
     for (int i = 0; i < VIEWS; i++) {
         lv_obj_t *b = lv_button_create(s_switch);
         lv_obj_remove_style_all(b);
@@ -149,8 +157,10 @@ void stats_create(lv_obj_t *page)
     s_views[0] = make_view(page);
     s_views[1] = make_view(page);
     s_views[2] = make_view(page);
+    s_views[3] = make_view(page);
     net_page_create(s_views[1]);
     pihole_view_create(s_views[2], VIEW_H);
+    vpn_view_create(s_views[3], VIEW_H);
     page = s_views[0];
 
     for (int i = 0; i < GAUGES; i++) make_gauge(page, i);

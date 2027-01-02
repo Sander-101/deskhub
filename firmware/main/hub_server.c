@@ -306,6 +306,48 @@ static void on_pihole(const cJSON *m)
     display_unlock();
 }
 
+static uint16_t vpn_share(const cJSON *v)
+{
+    double d = cJSON_IsNumber(v) ? v->valuedouble : 0;
+    return (uint16_t)(d < 0 ? 0 : d > 1000 ? 1000 : d);
+}
+
+static void on_vpn(const cJSON *m)
+{
+    static hub_vpn_t d;
+    memset(&d, 0, sizeof(d));
+    copy_str(d.note, sizeof(d.note), m, "note");
+    copy_str(d.view, sizeof(d.view), m, "view");
+    copy_str(d.down, sizeof(d.down), m, "down");
+    copy_str(d.up, sizeof(d.up), m, "up");
+    const cJSON *it;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "stats")) {
+        if (d.stat_count >= HUB_VPN_STATS) break;
+        copy_str(d.stats[d.stat_count].label, sizeof(d.stats[0].label), it, "l");
+        copy_str(d.stats[d.stat_count].value, sizeof(d.stats[0].value), it, "v");
+        d.stat_count++;
+    }
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "hist")) {
+        if (d.hist_count >= HUB_VPN_HIST) break;
+        if (!cJSON_IsArray(it) || cJSON_GetArraySize(it) < 2) continue;
+        d.hist[d.hist_count][0] = vpn_share(cJSON_GetArrayItem(it, 0));
+        d.hist[d.hist_count][1] = vpn_share(cJSON_GetArrayItem(it, 1));
+        d.hist_count++;
+    }
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(m, "peers")) {
+        if (d.peer_count >= HUB_VPN_PEERS) break;
+        hub_vpn_peer_t *p = &d.peers[d.peer_count++];
+        copy_str(p->name, sizeof(p->name), it, "n");
+        copy_str(p->sub, sizeof(p->sub), it, "s");
+        copy_str(p->a, sizeof(p->a), it, "a");
+        copy_str(p->b, sizeof(p->b), it, "b");
+        copy_str(p->state, sizeof(p->state), it, "st");
+    }
+    display_lock();
+    ui_set_vpn(&d);
+    display_unlock();
+}
+
 static void on_dev(const cJSON *m)
 {
     static hub_dev_t d;
@@ -851,6 +893,7 @@ static void on_text(int fd, char *text)
         else if (strcmp(type, "lab") == 0) on_lab(m);
         else if (strcmp(type, "dev") == 0) on_dev(m);
         else if (strcmp(type, "pihole") == 0) on_pihole(m);
+        else if (strcmp(type, "vpn") == 0) on_vpn(m);
         else if (strcmp(type, "lab_alert") == 0) on_lab_alert(m);
         else if (strcmp(type, "ping") == 0) { /* keeps the link marked online */ }
         else ESP_LOGD(TAG, "unknown type %s", type);
@@ -919,6 +962,17 @@ static void on_binary(const uint8_t *buf, size_t len)
             s_last_rx_ms = now_ms();
             display_lock();
             ui_set_ha_map(buf[4], w, h, buf + 10);
+            display_unlock();
+        }
+        return;
+    }
+    // The VPN view's map: "VPM1" | u16 w | u16 h | RGB565 LE.
+    if (len >= 8 && memcmp(buf, "VPM1", 4) == 0) {
+        uint16_t w = buf[4] | buf[5] << 8, h = buf[6] | buf[7] << 8;
+        if (w && h && w <= 760 && h <= 300 && len == 8 + (size_t)w * h * 2) {
+            s_last_rx_ms = now_ms();
+            display_lock();
+            ui_set_vpn_map(w, h, buf + 8);
             display_unlock();
         }
         return;

@@ -160,6 +160,10 @@ void dev_status_create(lv_obj_t *view);
 void pihole_view_create(lv_obj_t *view, int h);
 void pihole_refresh(const hub_pihole_t *d);
 void stats_set_pihole_enabled(bool on);
+void vpn_view_create(lv_obj_t *view, int h);
+void vpn_refresh(const hub_vpn_t *d);
+void vpn_set_map(uint16_t w, uint16_t h, const uint8_t *rgb565);
+void stats_set_vpn_enabled(bool on);
 void labalert_page_shown(int page);
 void dev_refresh(const hub_dev_t *d);
 void panel_set(const char *name, const hub_panel_tile_t *tiles, int n);
@@ -229,6 +233,6 @@ void map_page_create(lv_obj_t *page);
 void map_refresh(void);
 void map_tick(void);
 void net_refresh_live(void);   // the "Now" line, on each stats message
-void stats_set_view(int view);          // 0 = PC, 1 = Internet
+void stats_set_view(int view);          // 0 = PC, 1 = Internet, 2 = Pi-hole, 3 = VPN
 void stats_set_net_enabled(bool on);
 #define UI_COMPACT (CONTENT_H < 400)   // the bottom dock leaves 372 px: pages use tighter layouts

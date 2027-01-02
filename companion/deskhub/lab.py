@@ -526,6 +526,8 @@ class Lab:
         self.hide = [str(h).lower() for h in lab.get("hide") or []]
         self.msg = None
         self._orbiit = None      # httpx client with the session cookie
+        self.data: dict | None = None   # ORBIIT's last data.json and when it came, for the VPN view
+        self.data_at = 0.0
         self._sid = ""
         self.problems: dict[str, str] = {}   # what is broken right now, for LabAlarm
 
@@ -533,20 +535,26 @@ class Lab:
     def enabled(self) -> bool:
         return bool(self.orbiit or self.pihole)
 
-    def _orbiit_data(self) -> dict:
+    def orbiit_get(self, path: str) -> httpx.Response:
+        """A file from ORBIIT, logging in when the session is gone."""
         if self._orbiit is None:
             # orbiit.home's certificate comes from the lab's own CA, which the
             # system trusts (httpx's bundled list doesn't know it).
             self._orbiit = httpx.Client(verify=ssl.create_default_context(), timeout=10)
-        r = self._orbiit.get(f"{self.orbiit}/data.json")
+        r = self._orbiit.get(f"{self.orbiit}{path}")
         if r.status_code == 401:
             user, pw = secret("orbiit", "username"), secret("orbiit", "password")
             if not pw:
                 raise RuntimeError("no ORBIIT login: uv run deskhub-secrets set orbiit")
             self._orbiit.post(f"{self.orbiit}/login", data={"username": user, "password": pw, "next": "/"})
-            r = self._orbiit.get(f"{self.orbiit}/data.json")
+            r = self._orbiit.get(f"{self.orbiit}{path}")
         r.raise_for_status()
-        return r.json()
+        return r
+
+    def _orbiit_data(self) -> dict:
+        d = self.orbiit_get("/data.json").json()
+        self.data, self.data_at = d, time.monotonic()
+        return d
 
     @staticmethod
     def _stat(item: dict, label: str) -> str:
