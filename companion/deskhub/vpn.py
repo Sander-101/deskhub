@@ -203,7 +203,7 @@ def draw(view: int, home, devices: list[dict], layer, have, w: int, h: int) -> I
         d.line(line, fill=(10, 16, 34, 220), width=6 * q, joint="curve")
         d.line(line, fill=DOWN + (255 if m["busy"] else 130,), width=(3 if m["busy"] else 2) * q, joint="curve")
 
-    taken = [(w - CHIP[0], 0, w, CHIP[1]), (w - 130, h - 18, w, h)]
+    taken = [(w - CHIP[0], 0, w, CHIP[1]), (w - 165, h - 18, w, h)]
     for m in marks:
         cx, cy = at(m["p"])
         taken.append((cx - 13, cy - 13, cx + 13, cy + 13))
