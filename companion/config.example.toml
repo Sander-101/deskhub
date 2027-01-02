@@ -124,6 +124,9 @@ grid = [
 # Pause 5 min button. Name the addresses Pi-hole can't name itself:
 # [lab.names]
 # "192.168.1.105" = "raspberry"
+# When ORBIIT watches WireGuard servers, the Stats page gets a VPN view too: who is
+# connected and from where (a tap on the map changes the area), speeds and the last
+# 24 hours. It needs no settings of its own.
 #
 # Mirror page: frames from an LED panel's web address.
 # [mirror]

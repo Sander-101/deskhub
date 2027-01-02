@@ -62,6 +62,8 @@ async def run_briefly(c: Companion):
     c.dev = Dev({})
     from deskhub.lab import PiHole
     c.pihole = PiHole(c.lab, {})
+    from deskhub.vpn import Vpn
+    c.vpn = Vpn(c.lab, {})
     from deskhub.lab import LabAlarm
     c.lab_alarm = LabAlarm(c.lab)
     c.connected_once = False

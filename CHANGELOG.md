@@ -14,6 +14,7 @@ Group bullets under Added, Changed, Fixed or Removed, written for people using t
 
 - Claude Code sessions on another machine (`[[claude.remote]]`): their tokens count on the AI page and Home too. Copy `claude_usage.py` next to `session_stream.py` there.
 - The work map and alerts show the git branch of those sessions, to tell them apart.
+- Stats page, VPN view (PC | Internet | Pi-hole | VPN): who is connected to your WireGuard servers and from where on a satellite map, their speeds and the last 24 hours. Tap the map to change the area. It appears when `[lab] orbiit` is set and ORBIIT watches WireGuard; locations are a guess from the IP address ([DB-IP](https://db-ip.com)), map pictures are NASA Blue Marble and [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016, CC BY 4.0). Needs new firmware.
 
 ### Fixed
 

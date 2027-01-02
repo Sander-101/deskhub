@@ -1012,6 +1012,17 @@ void ui_set_pihole(const hub_pihole_t *d)
     pihole_refresh(d);
 }
 
+void ui_set_vpn(const hub_vpn_t *d)
+{
+    stats_set_vpn_enabled(true);
+    vpn_refresh(d);
+}
+
+void ui_set_vpn_map(uint16_t w, uint16_t h, const uint8_t *rgb565)
+{
+    vpn_set_map(w, h, rgb565);
+}
+
 void ui_set_dev(const hub_dev_t *d)
 {
     dev_refresh(d);

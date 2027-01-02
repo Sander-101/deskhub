@@ -124,6 +124,28 @@ typedef struct {
     int blocked_count, client_count;
 } hub_pihole_t;
 
+// Stats page, VPN view.
+#define HUB_VPN_STATS 4
+#define HUB_VPN_HIST 48
+#define HUB_VPN_PEERS 12
+typedef struct {
+    char name[28];
+    char sub[40];           // where it is, or why there is nothing to show
+    char a[16], b[16];      // right side: download and upload, or when last seen
+    char state[6];          // "on", "bad" (a server that can't be read) or ""
+} hub_vpn_peer_t;
+typedef struct {
+    char note[40];          // set: shown instead of everything else
+    char view[12];          // the map's area
+    struct { char label[16], value[16]; } stats[HUB_VPN_STATS];
+    int stat_count;
+    char down[12], up[12];  // the last 24 hours
+    uint16_t hist[HUB_VPN_HIST][2];  // download, upload in thousandths of the tallest bar; oldest first
+    int hist_count;
+    hub_vpn_peer_t peers[HUB_VPN_PEERS];
+    int peer_count;
+} hub_vpn_t;
+
 // GitHub page, Status view: open PRs and CI.
 #define HUB_DEV_STATS 3
 #define HUB_DEV_ROWS 5

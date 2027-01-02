@@ -165,6 +165,8 @@ class Companion:
         self.lab = Lab(cfg)
         from .lab import PiHole
         self.pihole = PiHole(self.lab, cfg)
+        from .vpn import Vpn
+        self.vpn = Vpn(self.lab, cfg)
         from .lab import LabAlarm
         self.lab_alarm = LabAlarm(self.lab)
         from .dev import Dev
@@ -458,7 +460,7 @@ class Companion:
                 if msg:
                     await self.send(msg)
                 for frame in getattr(source, "take_frames", lambda: [])():
-                    await self.send(frame)   # Home Assistant: a person's map
+                    await self.send(frame)   # a person's map, the VPN map
             except Exception as e:
                 log.warning("%s poll failed: %s", name, e)
             try:
@@ -625,6 +627,10 @@ class Companion:
                 self.pihole.wake.set()
             except Exception as e:
                 log.warning("Pi-hole %s failed: %s", msg.get("cmd"), e)
+        elif kind == "vpn":
+            self.vpn.command(str(msg.get("cmd", "")))
+            if getattr(self.vpn, "wake", None):
+                self.vpn.wake.set()
         elif kind in ("ha_set", "ha_key"):
             try:
                 i = int(msg.get("id", -1))
@@ -683,10 +689,10 @@ class Companion:
             await self.send(home_message(self.cfg))
             await self.send(hub_view(self.tiles))
             await self.send(apps_message(self.apps))
-            for panel in (self.ha, self.lab, self.dev, self.pihole, self.lab_alarm):
+            for panel in (self.ha, self.lab, self.dev, self.pihole, self.vpn, self.lab_alarm):
                 if panel.msg:
                     await self.send(panel.msg)
-            for frame in self.ha.all_frames():
+            for frame in self.ha.all_frames() + self.vpn.all_frames():
                 await self.send(frame)
             if self.apps:
                 if self.app_frames is None:
@@ -765,6 +771,8 @@ class Companion:
             asyncio.create_task(self.panel_loop(self.lab_alarm, 30, "lab alarm"))
         if self.pihole.enabled:
             asyncio.create_task(self.panel_loop(self.pihole, 30, "pi-hole"))
+        if self.vpn.enabled:
+            asyncio.create_task(self.panel_loop(self.vpn, 10, "vpn"))
         if self.dev.enabled:
             asyncio.create_task(self.panel_loop(self.dev, 120, "dev"))
         if self.mirror.enabled:
